@@ -1,0 +1,92 @@
+"""Install the embedded catalog and optionally refresh it from TMDB."""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import os
+from pathlib import Path
+
+import requests
+from dotenv import load_dotenv
+from sqlalchemy.dialects.sqlite import insert
+
+from models import Movie, db
+
+DATA = Path(__file__).resolve().parent / "data"
+IMAGE_BASE = "https://image.tmdb.org/t/p/"
+
+
+def seed_catalog():
+    """Insert missing bundled titles atomically while keeping newer TMDB metadata."""
+    with gzip.open(DATA / "catalog.json.gz", "rt", encoding="utf-8") as source:
+        catalog = json.load(source)
+    stmt = insert(Movie.__table__).on_conflict_do_nothing(index_elements=["id"])
+    db.session.execute(stmt, catalog)
+    db.session.commit()
+
+
+def tmdb_row(movie):
+    credits = movie.get("credits") or {}
+    translations = movie.get("translations", {}).get("translations", [])
+    original = next((t["data"] for t in translations if t["iso_639_1"] == movie.get("original_language") and t["data"].get("overview")), {})
+    english = next((t["data"] for t in translations if t["iso_639_1"] == "en" and t["data"].get("overview")), {})
+    def image(field, size):
+        path = movie.get(field)
+        return IMAGE_BASE + size + path if path else ""
+    return dict(
+        id=movie["id"], title=movie.get("title") or movie["original_title"],
+        original_title=movie["original_title"], year=int(movie["release_date"][:4]) if movie.get("release_date") else None,
+        genres="|".join(g["name"].capitalize() for g in movie.get("genres", [])),
+        director="|".join(p["name"] for p in credits.get("crew", []) if p["job"] == "Director"),
+        cast="|".join(p["name"] for p in credits.get("cast", [])[:7]),
+        overview=movie.get("overview") or original.get("overview") or english.get("overview", ""),
+        tags="|".join(k["name"] for k in movie.get("keywords", {}).get("keywords", [])),
+        rating=movie.get("vote_average", 0), votes=movie.get("vote_count", 0), runtime=movie.get("runtime"),
+        poster_url=image("poster_path", "w500"), backdrop_url=image("backdrop_path", "w1280"),
+    )
+
+
+def refresh_tmdb(pages=1):
+    """Import popular titles. Each completed page is committed independently."""
+    load_dotenv(Path.cwd() / ".env")
+    key = os.getenv("TMDB_API_KEY")
+    if not key:
+        raise ValueError("Для обновления укажите TMDB_API_KEY в .env.")
+    if not 1 <= pages <= 500:
+        raise ValueError("Число страниц должно быть от 1 до 500.")
+    with requests.Session() as client:
+        client.params.update(api_key=key, language="ru-RU")
+        def get(path, **params):
+            try:
+                response = client.get("https://api.themoviedb.org/3/" + path, params=params, timeout=(5, 25))
+            except requests.RequestException:
+                raise RuntimeError("Не удалось связаться с TMDB.") from None
+            if not response.ok:
+                raise RuntimeError(f"TMDB вернул HTTP {response.status_code}.")
+            return response.json()
+        for page in range(1, pages + 1):
+            listing = get("discover/movie", page=page, sort_by="popularity.desc", include_adult="false")
+            rows = [tmdb_row(get(f"movie/{entry['id']}", append_to_response="credits,keywords,translations"))
+                    for entry in listing["results"]]
+            if rows:
+                stmt = insert(Movie.__table__)
+                update = {key: stmt.excluded[key] for key in rows[0] if key != "id"}
+                db.session.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=update), rows)
+                db.session.commit()
+            if page >= listing["total_pages"]:
+                break
+
+
+if __name__ == "__main__":
+    from main import application, storage_path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tmdb-pages", type=int, help="Обновить указанное число страниц из TMDB")
+    args = parser.parse_args()
+    with application(storage_path()).app_context():
+        db.create_all()
+        seed_catalog()
+        if args.tmdb_pages is not None:
+            refresh_tmdb(args.tmdb_pages)
+        print(f"Фильмов в каталоге: {Movie.query.count()}")

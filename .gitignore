@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+instance/
+build/
+dist/
+.env
+
+*.log
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+session
+artwork/
+.pytest_cache/
