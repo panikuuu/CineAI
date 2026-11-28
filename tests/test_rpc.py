@@ -65,7 +65,7 @@ class RpcTests(unittest.TestCase):
             self.assertTrue(recs["result"]["for_you"])
             self.assertEqual(home["result"]["home"]["recent"][0]["id"], 27205)
 
-            restored, guest, signed_in, fit, marked_seen, suggestions, undone, duo = run_batch([
+            restored, guest, signed_in, fit, marked_seen, suggestions, undone, duo, tonight = run_batch([
                 req(15, "bootstrap"), req(16, "logout"),
                 req(17, "login", username="Киноман", password="кино-пароль"),
                 req(18, "compare_fit", ids=[27205, 157336]),
@@ -73,6 +73,7 @@ class RpcTests(unittest.TestCase):
                 req(20, "recommendations", mood=""),
                 req(21, "feedback", id=157336, kind="seen", active=False),
                 req(22, "duo", likes_a=[27205, 157336], likes_b=[603, 155], max_runtime=120),
+                req(23, "tonight", mood="Лёгкое", minutes=90),
             ])
             self.assertFalse(restored["result"]["user"]["needs_onboarding"])
             self.assertIsNone(guest["result"]["username"])
@@ -86,3 +87,9 @@ class RpcTests(unittest.TestCase):
             for row in duo["result"]:
                 self.assertTrue(row["reason_a"] and row["reason_b"])
                 self.assertLessEqual(row["movie"]["runtime"], 120)
+            self.assertEqual(len(tonight["result"]), 3)
+            for movie, reason in tonight["result"]:
+                self.assertTrue({"Комедия", "Семейный", "Музыка"} & set(movie["genres"].split("|")))
+                self.assertNotIn(movie["id"], {27205, 13, 550, 603})
+                self.assertLessEqual(movie["runtime"], 90)
+                self.assertTrue(reason)

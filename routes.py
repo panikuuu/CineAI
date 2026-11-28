@@ -16,6 +16,13 @@ import recommender
 from taste import next_movie, swipe_ids
 
 
+MOODS = {
+    "Лёгкое": {"Комедия", "Семейный", "Музыка"},
+    "Напряжённое": {"Триллер", "Ужасы", "Криминал"},
+    "На подумать": {"Детектив", "Фантастика", "Документальный"},
+}
+
+
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -152,11 +159,9 @@ class Service:
                     collections=collections, recent=[movies[i] for i in recent_ids if i in movies])
 
     def recommendations(self, mood=""):
-        moods = {"Лёгкое": {"Комедия","Семейный","Музыка"}, "Напряжённое": {"Триллер","Ужасы","Криминал"},
-                 "На подумать": {"Детектив","Фантастика","Документальный"}}
         allowed = None
-        if mood in moods:
-            allowed = {movie.id for movie, _, _, genres in self._search_rows() if moods[mood] & genres}
+        if mood in MOODS:
+            allowed = {movie.id for movie, _, _, genres in self._search_rows() if MOODS[mood] & genres}
         ratings, picks = self.user_ratings, sorted(self._marks("pick"))
         seen, less = self.seen_ids, self.less_ids
         ranked = (recommender.recommend(ratings, picks, user_id=self.user.id, allowed=allowed,
@@ -176,7 +181,28 @@ class Service:
         if excluded:
             available = (available - excluded if available is not None else
                          {movie.id for movie in self._catalogue()} - excluded)
-        return dict(for_you=ranked, moods=list(moods), best=recommender.top(allowed=available), anchors=anchors)
+        return dict(for_you=ranked, moods=list(MOODS), best=recommender.top(allowed=available), anchors=anchors)
+
+    def tonight(self, mood="", minutes=120):
+        if not isinstance(mood, str) or (mood and mood not in MOODS):
+            raise ValueError("Выберите настроение.")
+        if type(minutes) is not int or not 30 <= minutes <= 240:
+            raise ValueError("Укажите время просмотра от 30 до 240 минут.")
+        styles = MOODS.get(mood)
+        allowed = {
+            movie.id
+            for movie, _, _, genres in self._search_rows()
+            if movie.runtime and 0 < movie.runtime <= minutes and (styles is None or styles & genres)
+        }
+        ratings, picks = self.user_ratings, self._marks("pick")
+        seen, less = self.seen_ids, self.less_ids
+        available = allowed - seen - less - picks - ratings.keys()
+        if self.user and (ratings or picks or less):
+            return recommender.recommend(
+                ratings, sorted(picks), limit=3, user_id=self.user.id,
+                allowed=available, seen=seen, less=less,
+            )
+        return [(movie, "Высоко оценили зрители.") for movie in recommender.top(limit=3, allowed=available)]
 
     @property
     def seen_ids(self):

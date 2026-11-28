@@ -1,15 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Clock3, Compass, Plus, Star } from "lucide-react";
 import { api, type Affinity, type Movie } from "./client";
 import { CompareItem, duration, parts, rating } from "./components";
 import "./compare.css";
 
-const moods = {
-  Лёгкое: ["Комедия", "Семейный", "Музыка"],
-  Напряжённое: ["Триллер", "Ужасы", "Криминал"],
-  "На подумать": ["Детектив", "Фантастика", "Документальный"],
-};
-type Mood = keyof typeof moods;
+import { moods, moodOptions, type Mood } from "./film-moods";
+
 type Criterion = "taste" | "time" | "mood" | "viewers";
 type Decision = { title: string; reason: string; favorite?: number };
 
@@ -134,6 +130,126 @@ function decision(
   );
 }
 
+function BalanceChart({
+  movies,
+  selected,
+  choose,
+  minutes,
+  mood,
+  affinity,
+  pending,
+  failed,
+  signedIn,
+}: {
+  movies: Movie[];
+  selected: Criterion;
+  choose: (criterion: Criterion) => void;
+  minutes: number;
+  mood: Mood;
+  affinity: Affinity[];
+  pending: boolean;
+  failed: boolean;
+  signedIn: boolean;
+}) {
+  const [left, right] = movies;
+  const explanation = (key: Criterion) =>
+    decision(movies, key, minutes, mood, affinity, pending, failed);
+  const count = (movie: Movie) =>
+    parts(movie.genres).filter((genre) => moods[mood].includes(genre)).length;
+  const values = (key: Criterion, movie: Movie) => {
+    if (key === "time")
+      return movie.runtime ? duration(movie.runtime) : "Нет данных";
+    if (key === "viewers")
+      return movie.votes ? `${rating(movie.rating)} / 10` : "Нет данных";
+    if (key === "mood")
+      return `${count(movie)} из ${moods[mood].length} жанров`;
+    if (pending) return "Считаем";
+    const match = affinity.find((item) => item.id === movie.id);
+    return match?.anchor
+      ? `Похож на «${match.anchor}»`
+      : match
+        ? "Нет явной связи"
+        : "Мало данных";
+  };
+  const intensity = (key: Criterion) => {
+    if (key === "viewers")
+      return Math.min(1, Math.abs(left.rating - right.rating) / 2);
+    if (key === "mood")
+      return Math.abs(count(left) - count(right)) / moods[mood].length;
+    if (key === "time")
+      return left.runtime && right.runtime
+        ? Math.min(1, Math.abs(left.runtime - right.runtime) / 60)
+        : 0.5;
+    return Math.min(
+      1,
+      Math.abs((affinity[0]?.fit ?? 0) - (affinity[1]?.fit ?? 0)) / 0.2,
+    );
+  };
+  return (
+    <div className="balance-chart" aria-label="Шкалы сравнения">
+      <div className="balance-head">
+        <span>
+          <i />
+          {left.title}
+        </span>
+        <span>
+          <i />
+          {right.title}
+        </span>
+      </div>
+      {criteria
+        .filter(([key]) => key !== "taste" || signedIn)
+        .map(([key, label, Icon]) => {
+          const detail = explanation(key);
+          const direction =
+            detail.favorite === left.id
+              ? -1
+              : detail.favorite === right.id
+                ? 1
+                : 0;
+          const marker = 50 + direction * (19 + 25 * intensity(key));
+          const style = {
+            "--marker": `${marker}%`,
+            "--left": Math.max(0, 1 - marker / 50),
+            "--right": Math.max(0, marker / 50 - 1),
+          } as CSSProperties;
+          return (
+            <button
+              type="button"
+              key={key}
+              className="balance-row"
+              data-side={
+                direction < 0 ? "left" : direction > 0 ? "right" : "even"
+              }
+              aria-pressed={selected === key}
+              aria-label={`${label}: ${detail.title}`}
+              onClick={() => choose(key)}
+            >
+              <span className="balance-value">{values(key, left)}</span>
+              <span className="balance-mid">
+                <span className="balance-label">
+                  <Icon size={13} />
+                  {label}
+                </span>
+                <span
+                  className="balance-track"
+                  style={style}
+                  aria-hidden="true"
+                >
+                  <span className="balance-center" />
+                  <span className="balance-fill from-left" />
+                  <span className="balance-fill from-right" />
+                  <span className="balance-dot" />
+                </span>
+              </span>
+              <span className="balance-value">{values(key, right)}</span>
+            </button>
+          );
+        })}
+    </div>
+  );
+}
+
 export default function Compare({
   movies,
   remove,
@@ -222,20 +338,17 @@ export default function Compare({
       {result && (
         <>
           <section className="decision-panel" aria-label="Выбор для вечера">
-            <div className="chips decision-criteria">
-              {criteria
-                .filter(([key]) => key !== "taste" || signedIn)
-                .map(([key, label, Icon]) => (
-                  <button
-                    key={key}
-                    aria-pressed={criterion === key}
-                    onClick={() => setCriterion(key)}
-                  >
-                    <Icon size={15} />
-                    {label}
-                  </button>
-                ))}
-            </div>
+            <BalanceChart
+              movies={movies}
+              selected={criterion}
+              choose={setCriterion}
+              minutes={minutes}
+              mood={mood}
+              signedIn={signedIn}
+              affinity={current?.result ?? []}
+              pending={signedIn && !current}
+              failed={current?.error ?? false}
+            />
             {criterion === "time" && (
               <div className="chips">
                 <span>Есть</span>
@@ -252,7 +365,7 @@ export default function Compare({
             )}
             {criterion === "mood" && (
               <div className="chips">
-                {(Object.keys(moods) as Mood[]).map((m) => (
+                {moodOptions.map((m) => (
                   <button
                     key={m}
                     aria-pressed={mood === m}
@@ -264,8 +377,10 @@ export default function Compare({
               </div>
             )}
             <div className="decision-result" aria-live="polite">
-              <strong>{result.title}</strong>
-              <p>{result.reason}</p>
+              <div className="decision-copy" key={result.title + result.reason}>
+                <strong>{result.title}</strong>
+                <p>{result.reason}</p>
+              </div>
               {result.favorite !== undefined && (
                 <button
                   className="button accent"

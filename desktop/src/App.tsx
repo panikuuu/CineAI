@@ -55,6 +55,7 @@ import {
 import logo from "../../assets/cineai-logo.png";
 import "./app.css";
 import Compare from "./Compare";
+import Tonight from "./Tonight";
 import Duo from "./Duo";
 import SwipeOnboarding from "./SwipeOnboarding";
 
@@ -1493,6 +1494,7 @@ export default function App() {
                   change={setHeroIndex}
                   open={open}
                 />
+                <Tonight version={version} open={open} />
                 <Section title="Топ по оценкам зрителей">
                   {cards(home.best)}
                 </Section>

@@ -1,0 +1,78 @@
+name: Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+          architecture: x64
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check release version
+        shell: pwsh
+        run: |
+          $config = Get-Content desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          if ($env:GITHUB_REF_NAME -ne ('v' + $config.version)) {
+            throw "Git tag does not match the Tauri version"
+          }
+
+      - name: Install Python dependencies and run tests
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: -r requirements-build.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -v
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./build-desktop.ps1 -Python (Get-Command python).Source
+
+      - name: Test installed worker
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe' -File
+          if (@($installer).Count -ne 1) { throw "Expected exactly one Windows installer" }
+          $testInstall = Join-Path $env:RUNNER_TEMP "CineAI-Smoke"
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$testInstall") -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
+          $env:CINEAI_RPC_BIN = Join-Path $testInstall 'CineAI-worker/CineAI-worker.exe'
+          if (!(Test-Path -LiteralPath $env:CINEAI_RPC_BIN)) { throw "Missing packaged worker" }
+          python -m unittest discover -s tests -p test_rpc.py -v
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $installer = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe' -File
+          Copy-Item -LiteralPath $installer.FullName -Destination dist/CineAI-Setup.exe
+          $hash = (Get-FileHash dist/CineAI-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  CineAI-Setup.exe" | Set-Content dist/CineAI-Setup.exe.sha256 -Encoding ascii
+          gh release create $env:GITHUB_REF_NAME dist/CineAI-Setup.exe dist/CineAI-Setup.exe.sha256 --verify-tag --generate-notes --title "CineAI $env:GITHUB_REF_NAME"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $release = gh release view $env:GITHUB_REF_NAME --json isDraft,assets | ConvertFrom-Json
+          $asset = $release.assets | Where-Object name -eq 'CineAI-Setup.exe'
+          if ($release.isDraft -or $asset.digest -ne ('sha256:' + $hash)) {
+            throw "Published installer checksum did not match"
+          }

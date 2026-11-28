@@ -1,0 +1,158 @@
+.tonight {
+  margin: 26px 0 30px;
+  padding: 19px;
+  border: 1px solid #393338;
+  background: #1c1b1f;
+  border-radius: 18px;
+}
+.tonight-header,
+.tonight-header > div,
+.tonight-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.tonight-header {
+  justify-content: space-between;
+}
+.tonight-header svg,
+.tonight-pick {
+  color: var(--accent);
+}
+.tonight-header h2 {
+  font-size: 21px;
+}
+.tonight-header > span {
+  color: var(--dim);
+  font-size: 12px;
+}
+.tonight-controls {
+  justify-content: space-between;
+  margin: 13px 0 15px;
+}
+.tonight-results {
+  min-height: 166px;
+  transition: opacity 0.15s ease;
+}
+.tonight-results[data-busy="true"] {
+  opacity: 0.65;
+}
+.tonight-layout {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1.2fr 1fr;
+  animation: tonight-reveal 0.18s ease-out both;
+}
+.tonight-lead,
+.tonight-alternatives button {
+  background: #29262a;
+  border: 1px solid #ffffff0c;
+  border-radius: 12px;
+  min-width: 0;
+}
+.tonight-lead {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 13px;
+  padding: 10px;
+}
+.tonight-lead > div {
+  min-width: 0;
+}
+.tonight-lead > .poster {
+  width: 88px;
+}
+.tonight-lead h3 {
+  margin: 5px 0 4px;
+  font-size: 18px;
+}
+.tonight-pick,
+.tonight-lead small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.tonight-lead small,
+.tonight-alternatives small {
+  color: var(--dim);
+}
+.tonight-lead p {
+  font-size: 12px;
+  margin: 8px 0 10px;
+  color: #d1c9c6;
+}
+.tonight-lead .button {
+  min-height: 31px;
+  padding: 5px 10px;
+}
+.tonight-alternatives {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.tonight-alternatives h3 {
+  font-size: 13px;
+  color: var(--dim);
+}
+.tonight-alternatives button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  padding: 6px;
+  transition:
+    background 0.15s,
+    border 0.15s;
+}
+.tonight-alternatives button:hover {
+  background: #343037;
+  border-color: #ffffff23;
+}
+.tonight-alternatives button > .poster {
+  width: 30px;
+  flex: none;
+}
+.tonight-alternatives button > span:not(.poster) {
+  flex: 1;
+  min-width: 0;
+}
+.tonight-alternatives b,
+.tonight-alternatives small {
+  display: block;
+}
+.tonight-alternatives b {
+  font-size: 13px;
+}
+.tonight-alternatives small {
+  font-size: 11px;
+  margin-top: 2px;
+}
+.tonight-loading {
+  padding: 20px;
+  color: var(--dim);
+}
+@keyframes tonight-reveal {
+  from {
+    opacity: 0.25;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 900px) {
+  .tonight-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tonight-layout {
+    animation: none;
+  }
+  .tonight-results {
+    transition: none;
+  }
+}

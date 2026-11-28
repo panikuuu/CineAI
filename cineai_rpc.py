@@ -47,7 +47,7 @@ def dispatch(service, method, params):
     if method == "duo":
         from duo import suggest
         return suggest(**params)
-    if method in {"catalog", "detail", "recommendations", "onboarding_movies", "onboarding_next", "profile"}:
+    if method in {"catalog", "detail", "recommendations", "onboarding_movies", "onboarding_next", "profile", "tonight"}:
         return getattr(service, method)(**params)
     if method in {"onboard", "onboard_swipes", "login", "register", "logout", "rate", "toggle_watch",
                   "toggle_favorite", "feedback"}:

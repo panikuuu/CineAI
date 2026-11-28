@@ -82,6 +82,7 @@ type Rpc = {
   rate: [Selection & { score: number }, UserState];
   toggle_watch: [Selection, UserState];
   toggle_favorite: [Selection, UserState];
+  tonight: [{ mood: string; minutes: number }, [Movie, string][]];
   profile: [undefined, Profile];
   feedback: [Selection & { kind: FeedbackKind; active?: boolean }, UserState];
   onboarding_next: [Swipes & { passed: number[] }, Movie | null];
