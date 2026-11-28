@@ -4,6 +4,15 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing tag to build and publish"
+        required: true
+        type: string
+
+env:
+  CINEAI_TAG: ${{ inputs.release_tag || github.ref_name }}
 
 permissions:
   contents: write
@@ -16,6 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ env.CINEAI_TAG }}
 
       - uses: actions/setup-python@v5
         with:
@@ -30,7 +40,7 @@ jobs:
         shell: pwsh
         run: |
           $config = Get-Content desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
-          if ($env:GITHUB_REF_NAME -ne ('v' + $config.version)) {
+          if ($env:CINEAI_TAG -ne ('v' + $config.version)) {
             throw "Git tag does not match the Tauri version"
           }
 
@@ -69,9 +79,9 @@ jobs:
           Copy-Item -LiteralPath $installer.FullName -Destination dist/CineAI-Setup.exe
           $hash = (Get-FileHash dist/CineAI-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  CineAI-Setup.exe" | Set-Content dist/CineAI-Setup.exe.sha256 -Encoding ascii
-          gh release create $env:GITHUB_REF_NAME dist/CineAI-Setup.exe dist/CineAI-Setup.exe.sha256 --verify-tag --generate-notes --title "CineAI $env:GITHUB_REF_NAME"
+          gh release create $env:CINEAI_TAG dist/CineAI-Setup.exe dist/CineAI-Setup.exe.sha256 --verify-tag --generate-notes --title "CineAI $env:CINEAI_TAG"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $release = gh release view $env:GITHUB_REF_NAME --json isDraft,assets | ConvertFrom-Json
+          $release = gh release view $env:CINEAI_TAG --json isDraft,assets | ConvertFrom-Json
           $asset = $release.assets | Where-Object name -eq 'CineAI-Setup.exe'
           if ($release.isDraft -or $asset.digest -ne ('sha256:' + $hash)) {
             throw "Published installer checksum did not match"
