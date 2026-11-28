@@ -13,6 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from models import db, LoginSession, Mark, Movie, Rating, RecentView, User
 import recommender
+from taste import next_movie, swipe_ids
 
 
 def digest(token):
@@ -157,17 +158,46 @@ class Service:
         if mood in moods:
             allowed = {movie.id for movie, _, _, genres in self._search_rows() if moods[mood] & genres}
         ratings, picks = self.user_ratings, sorted(self._marks("pick"))
-        ranked = (recommender.recommend(ratings, picks, user_id=self.user.id, allowed=allowed)
-                  if ratings or picks else [])
+        seen, less = self.seen_ids, self.less_ids
+        ranked = (recommender.recommend(ratings, picks, user_id=self.user.id, allowed=allowed,
+                                        seen=seen, less=less)
+                  if ratings or picks or less else [])
         anchors = []
         strong = [i for i in sorted(ratings, key=ratings.get, reverse=True) if ratings[i] >= 8]
-        excluded = set(ratings) | set(picks)
-        for i in list(dict.fromkeys(strong + [p for p in picks if p not in ratings]))[:2]:
-            matches = [m for m in recommender.similar(i,limit=50)
+        excluded = set(ratings) | set(picks) | seen | less
+        positive = (i for i in dict.fromkeys(strong + [p for p in picks if p not in ratings])
+                    if i not in less)
+        for i in list(positive)[:2]:
+            matches = [m for m in recommender.similar(i, limit=50, less=less)
                        if m.id not in excluded and (allowed is None or m.id in allowed)][:10]
             if matches:
                 anchors.append((db.session.get(Movie,i), matches))
-        return dict(for_you=ranked, moods=list(moods), best=recommender.top(allowed=allowed), anchors=anchors)
+        available = allowed
+        if excluded:
+            available = (available - excluded if available is not None else
+                         {movie.id for movie in self._catalogue()} - excluded)
+        return dict(for_you=ranked, moods=list(moods), best=recommender.top(allowed=available), anchors=anchors)
+
+    @property
+    def seen_ids(self):
+        return self._marks("seen")
+
+    @property
+    def less_ids(self):
+        return self._marks("less")
+
+    def feedback(self, id, kind, active=True):
+        self._require()
+        if kind not in ("seen", "less") or type(active) is not bool:
+            raise ValueError("Некорректная отметка рекомендации.")
+        if type(id) is not int or not db.session.get(Movie, id):
+            raise ValueError("Фильм не найден.")
+        mark = db.session.get(Mark, (self.user.id, id, kind))
+        if active and mark is None:
+            db.session.add(Mark(user_id=self.user.id, movie_id=id, kind=kind))
+        elif not active and mark is not None:
+            db.session.delete(mark)
+        db.session.commit()
 
     def detail(self, id):
         movie = db.session.get(Movie, id)
@@ -185,6 +215,30 @@ class Service:
             if len(selected) == 24:
                 break
         return selected
+
+    def _read_swipes(self, likes, dislikes, passed=None):
+        groups, answered = swipe_ids(likes, dislikes, passed)
+        if answered and Movie.query.filter(Movie.id.in_(answered)).count() != len(answered):
+            raise ValueError("Фильм не найден.")
+        return groups, answered
+
+    def onboarding_next(self, likes=None, dislikes=None, passed=None):
+        self._require()
+        if not self.needs_onboarding:
+            return None
+        (liked, disliked, _), answered = self._read_swipes(likes, dislikes, passed)
+        return next_movie(recommender.get_index(), self._catalogue()[:200], liked, disliked, answered)
+
+    def onboard_swipes(self, likes, dislikes):
+        self._require()
+        if not self.needs_onboarding:
+            return
+        (liked, disliked, _), _ = self._read_swipes(likes, dislikes)
+        for ids, kind in ((liked, "pick"), (disliked, "less")):
+            for movie_id in ids:
+                db.session.merge(Mark(user_id=self.user.id, movie_id=movie_id, kind=kind))
+        self.user.onboarded = True
+        db.session.commit()
 
     def onboard(self, ids):
         self._require()

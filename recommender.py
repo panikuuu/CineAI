@@ -75,10 +75,13 @@ class CatalogIndex:
                                [movie.votes or 0 for movie in self.movies]))
         self.training = make_matrix(training, self.positions, 2.)
 
-    def content_scores(self, ratings, picks):
+    def content_scores(self, ratings, picks, less=()):
         profile = {key: .78 for key in picks if key in self.positions}
         profile.update({key: (value - 5.5) / 4.5 for key, value in ratings.items()
                         if key in self.positions})
+        for key in less:
+            if key in self.positions:
+                profile[key] = min(-.8, profile.get(key, 0.))
         anchors = np.array([self.positions[key] for key in profile], dtype=int)
         if not len(anchors):
             return None, None
@@ -142,9 +145,10 @@ class CatalogIndex:
             maximum_overlap = np.maximum(maximum_overlap, similarity[pos])
         return selected
 
-    def rank(self, ratings, picks, limit, weights=None, live=None, excluded_row=None, allowed=None):
+    def rank(self, ratings, picks, limit, weights=None, live=None, excluded_row=None, allowed=None,
+             seen=(), less=()):
         weights = DEFAULT_WEIGHTS if weights is None else weights
-        content, anchors = self.content_scores(ratings, picks)
+        content, anchors = self.content_scores(ratings, picks, less)
         cf, supported = self.collaborative_scores(ratings, live, excluded_row)
         wc = weights["CONTENT"] if content is not None else 0.
         wf = weights["CF"] * len(ratings) / (len(ratings) + 5.)
@@ -157,7 +161,7 @@ class CatalogIndex:
             numerator += cf_weight * cf
         total = wb + wc + cf_weight
         blended = np.divide(numerator, total, out=self.bayes.copy() / 10, where=total > 0)
-        blocked = set(ratings) | set(picks)
+        blocked = set(ratings) | set(picks) | set(seen) | set(less)
         order = [idx for idx in np.lexsort((self.ids, -blended)) if self.ids[idx] not in blocked and (allowed is None or self.ids[idx] in allowed)]
         limit = max(0, limit)
         ranked = self.diversify(order, blended, limit) if wc or wf else order[:limit]
@@ -223,19 +227,23 @@ def top(limit=12, allowed=None):
     return [movies[key] for key in ranked]
 
 
-def similar(movie_id, limit=8):
+def similar(movie_id, limit=8, less=()):
     index = get_index()
     if index is None or movie_id not in index.positions:
         return []
     pos = index.positions[movie_id]
     scores = cosine_similarity(index.terms[pos], index.terms).ravel()
+    negative_positions = [index.positions[key] for key in less if key in index.positions]
+    if negative_positions:
+        negative_profile = np.asarray(index.terms[negative_positions].mean(axis=0)).ravel()
+        scores -= .45 * (index.terms @ negative_profile)
     order = np.lexsort((index.ids, -index.bayes, -scores))
     ids = [int(index.ids[i]) for i in order if i != pos and scores[i] > 0][:max(0, limit)]
     movies = movie_lookup(ids)
     return [movies[key] for key in ids]
 
 
-def recommend(ratings, picks, limit=12, user_id=None, allowed=None):
+def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), less=()):
     from models import Rating, db
     index = get_index()
     if index is None:
@@ -252,6 +260,6 @@ def recommend(ratings, picks, limit=12, user_id=None, allowed=None):
                for name, default in DEFAULT_WEIGHTS.items()}
     if any(not np.isfinite(value) or value < 0 for value in weights.values()):
         raise ValueError("Recommendation weights must be finite and nonnegative")
-    ranked = index.rank(ratings, picks, limit, weights, live, allowed=allowed)
+    ranked = index.rank(ratings, picks, limit, weights, live, allowed=allowed, seen=seen, less=less)
     movies = movie_lookup([key for key, _ in ranked])
     return [(movies[key], explanation) for key, explanation in ranked]

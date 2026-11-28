@@ -65,9 +65,24 @@ class RpcTests(unittest.TestCase):
             self.assertTrue(recs["result"]["for_you"])
             self.assertEqual(home["result"]["home"]["recent"][0]["id"], 27205)
 
-            restored, guest, signed_in = run_batch([
+            restored, guest, signed_in, fit, marked_seen, suggestions, undone, duo = run_batch([
                 req(15, "bootstrap"), req(16, "logout"),
-                req(17, "login", username="Киноман", password="кино-пароль")])
+                req(17, "login", username="Киноман", password="кино-пароль"),
+                req(18, "compare_fit", ids=[27205, 157336]),
+                req(19, "feedback", id=157336, kind="seen"),
+                req(20, "recommendations", mood=""),
+                req(21, "feedback", id=157336, kind="seen", active=False),
+                req(22, "duo", likes_a=[27205, 157336], likes_b=[603, 155], max_runtime=120),
+            ])
             self.assertFalse(restored["result"]["user"]["needs_onboarding"])
             self.assertIsNone(guest["result"]["username"])
             self.assertEqual(signed_in["result"]["username"], "Киноман")
+
+            self.assertEqual([row["id"] for row in fit["result"]], [27205, 157336])
+            self.assertEqual(marked_seen["result"]["seen_ids"], [157336])
+            self.assertNotIn(157336, [movie["id"] for movie, _ in suggestions["result"]["for_you"]])
+            self.assertEqual(undone["result"]["seen_ids"], [])
+            self.assertTrue(duo["result"])
+            for row in duo["result"]:
+                self.assertTrue(row["reason_a"] and row["reason_b"])
+                self.assertLessEqual(row["movie"]["runtime"], 120)

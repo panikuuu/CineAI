@@ -19,6 +19,8 @@ def user_state(service):
         "watch_ids": sorted(service.watch_ids),
         "favorite_ids": sorted(service.favorite_ids),
         "ratings": service.user_ratings,
+        "seen_ids": sorted(service.seen_ids),
+        "less_ids": sorted(service.less_ids),
     }
 
 
@@ -39,9 +41,16 @@ def dispatch(service, method, params):
         if not db.session.get(Movie, movie_id):
             raise ValueError("Фильм не найден.")
         return service.record_view(movie_id)
-    if method in {"catalog", "detail", "recommendations", "onboarding_movies", "profile"}:
+    if method == "compare_fit":
+        from compare_fit import compare_fit
+        return compare_fit(service, **params)
+    if method == "duo":
+        from duo import suggest
+        return suggest(**params)
+    if method in {"catalog", "detail", "recommendations", "onboarding_movies", "onboarding_next", "profile"}:
         return getattr(service, method)(**params)
-    if method in {"onboard", "login", "register", "logout", "rate", "toggle_watch", "toggle_favorite"}:
+    if method in {"onboard", "onboard_swipes", "login", "register", "logout", "rate", "toggle_watch",
+                  "toggle_favorite", "feedback"}:
         getattr(service, method)(**params)
         return user_state(service)
     raise ValueError("Неизвестная команда.")

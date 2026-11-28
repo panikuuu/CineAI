@@ -27,11 +27,13 @@ import {
   Plus,
   Search,
   Star,
+  UsersRound,
   X,
 } from "lucide-react";
 import {
   api,
   artwork,
+  type FeedbackKind,
   type Movie,
   type UserState,
   type Home,
@@ -40,7 +42,6 @@ import {
   type Recommendations as Recs,
 } from "./client";
 import {
-  CompareItem,
   Empty,
   MarkButton,
   Modal,
@@ -53,8 +54,12 @@ import {
 } from "./components";
 import logo from "../../assets/cineai-logo.png";
 import "./app.css";
+import Compare from "./Compare";
+import Duo from "./Duo";
+import SwipeOnboarding from "./SwipeOnboarding";
 
-type Page = "home" | "search" | "recs" | "library" | "compare" | "profile";
+type Page =
+  "home" | "search" | "recs" | "library" | "compare" | "duo" | "profile";
 type SearchFilters = {
   genre: string[];
   year_from: string;
@@ -74,6 +79,7 @@ const pages = {
   recs: "Рекомендации",
   library: "Моя коллекция",
   compare: "Сравнение",
+  duo: "Киновечер на двоих",
   profile: "Мой профиль",
 };
 const navItems = [
@@ -82,6 +88,7 @@ const navItems = [
   { key: "recs", icon: Compass },
   { key: "library", icon: Library },
   { key: "compare", icon: PanelsTopLeft },
+  { key: "duo", icon: UsersRound },
 ] as const;
 
 function message(error: unknown) {
@@ -177,7 +184,11 @@ function LoadIssue({ error, retry }: { error: string; retry: () => void }) {
     </Empty>
   );
 }
-type Cards = (movies: Movie[], reasons?: Map<number, string>) => ReactNode;
+type Cards = (
+  movies: Movie[],
+  reasons?: Map<number, string>,
+  feedback?: boolean,
+) => ReactNode;
 
 function Hero({
   films,
@@ -515,6 +526,7 @@ function Recommendations({
   cards,
   login,
   guest,
+  hidden,
 }: {
   mood: string;
   setMood: (m: string) => void;
@@ -522,6 +534,7 @@ function Recommendations({
   cards: Cards;
   login: () => void;
   guest: boolean;
+  hidden: Set<number>;
 }) {
   const data = useResource<Recs>(
     recKey(version, mood),
@@ -530,8 +543,14 @@ function Recommendations({
   );
   const initial = resourceCache.get(recKey(version, ""))?.data as
     Recs | undefined;
-  const moods = data.data?.moods ??
+  const last = useRef<{ mood: string; data: Recs } | undefined>(undefined);
+  if (data.data) last.current = { mood, data: data.data };
+  const results =
+    data.data ?? (last.current?.mood === mood ? last.current.data : undefined);
+  const moods = results?.moods ??
     initial?.moods ?? ["Лёгкое", "Напряжённое", "На подумать"];
+  const visible = (movies: Movie[]) =>
+    movies.filter((movie) => !hidden.has(movie.id));
   return (
     <>
       <div className="page-heading">
@@ -549,15 +568,16 @@ function Recommendations({
       </div>
       {data.error ? (
         <LoadIssue error={data.error} retry={data.retry} />
-      ) : !data.data ? (
+      ) : !results ? (
         <Loading />
       ) : (
         <>
-          {data.data.for_you.length ? (
+          {results.for_you.length ? (
             <Section title="Для вас">
               {cards(
-                data.data.for_you.map(([m]) => m),
-                new Map(data.data.for_you.map(([m, r]) => [m.id, r])),
+                visible(results.for_you.map(([m]) => m)),
+                new Map(results.for_you.map(([m, r]) => [m.id, r])),
+                !guest,
               )}
             </Section>
           ) : (
@@ -572,16 +592,16 @@ function Recommendations({
                 </div>
               )}
               <Section title="Топ по оценкам зрителей">
-                {cards(data.data.best)}
+                {cards(visible(results.best), undefined, !guest)}
               </Section>
             </>
           )}
-          {data.data.anchors.map(([anchor, films]) => (
+          {results.anchors.map(([anchor, films]) => (
             <Section
               key={anchor.id}
               title={`Если понравился «${anchor.title}»`}
             >
-              {cards(films)}
+              {cards(visible(films), undefined, !guest)}
             </Section>
           ))}
         </>
@@ -882,177 +902,6 @@ function Account({
   );
 }
 
-function Onboard({ complete }: { complete: (s: UserState) => void }) {
-  const [q, setQ] = useState(""),
-    [needle, setNeedle] = useState(""),
-    [selected, setSelected] = useState<Movie[]>([]),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const handle = setTimeout(() => setNeedle(q.trim()), 180);
-    return () => clearTimeout(handle);
-  }, [q]);
-  const films = useResource<Movie[]>(needle, async () =>
-    needle
-      ? (await api("catalog", { q: needle })).movies
-      : api("onboarding_movies"),
-  );
-  const choose = (m: Movie) => {
-    setError("");
-    if (selected.some((x) => x.id === m.id))
-      setSelected(selected.filter((x) => x.id !== m.id));
-    else if (selected.length < 5) setSelected([...selected, m]);
-    else setError("Выбрано пять фильмов. Уберите один, чтобы добавить другой.");
-  };
-  async function done(skip = false) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      complete(
-        await api("onboard", { ids: skip ? [] : selected.map((m) => m.id) }),
-      );
-    } catch (ex) {
-      setError(message(ex));
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal title="Выберите любимые фильмы" wide close={() => void done(true)}>
-      <div className="modal-body">
-        <p className="muted">
-          Отметьте от трёх до пяти фильмов для первой персональной подборки.
-        </p>
-        <label className="inline-search">
-          <Search size={17} />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Найти свой фильм"
-            aria-label="Найти фильм для подборки"
-          />
-        </label>
-        {selected.length > 0 && (
-          <div className="chips applied">
-            {selected.map((m) => (
-              <button key={m.id} onClick={() => choose(m)}>
-                {m.title}
-                <X size={13} />
-              </button>
-            ))}
-          </div>
-        )}
-        {films.error ? (
-          <LoadIssue error={films.error} retry={films.retry} />
-        ) : !films.data ? (
-          <Loading />
-        ) : films.data.length ? (
-          <div className="movie-grid onboard-grid">
-            {films.data.map((m) => (
-              <MovieCard
-                key={m.id}
-                movie={m}
-                choose={choose}
-                open={choose}
-                selected={selected.some((x) => x.id === m.id)}
-              />
-            ))}
-          </div>
-        ) : (
-          <Empty title="Фильм не найден" />
-        )}
-      </div>
-      <div className="modal-foot">
-        {error ? (
-          <span className="error">{error}</span>
-        ) : (
-          <span>Выбрано {selected.length} из 5</span>
-        )}
-        <button className="button" disabled={busy} onClick={() => done(true)}>
-          Пропустить
-        </button>
-        <button
-          className="button accent"
-          disabled={selected.length < 3 || busy}
-          onClick={() => done()}
-        >
-          Открыть подборку
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
-function Compare({
-  movies,
-  remove,
-  open,
-  add,
-}: {
-  movies: Movie[];
-  remove: (id: number) => void;
-  open: (m: Movie) => void;
-  add: () => void;
-}) {
-  const rows: [string, (m: Movie) => string][] = [
-    ["Год", (m) => String(m.year || "—")],
-    ["Оценка зрителей", (m) => rating(m.rating)],
-    ["Голосов", (m) => m.votes.toLocaleString("ru-RU")],
-    ["Длительность", (m) => duration(m.runtime)],
-    ["Жанры", (m) => parts(m.genres).join(", ")],
-    ["Режиссура", (m) => parts(m.director).join(", ")],
-    ["В ролях", (m) => parts(m.cast).slice(0, 4).join(", ")],
-  ];
-  return (
-    <>
-      <div className="page-heading">
-        <div>
-          <h1>Сравнение</h1>
-          <p>Выберите два фильма и сравните их рядом</p>
-        </div>
-      </div>
-      <div className="compare-grid">
-        {[0, 1].map((i) =>
-          movies[i] ? (
-            <CompareItem
-              key={movies[i].id}
-              movie={movies[i]}
-              open={() => open(movies[i])}
-              remove={() => remove(movies[i].id)}
-            />
-          ) : (
-            <button key={i} className="add-film" onClick={add}>
-              <Plus />
-              Выбрать фильм
-            </button>
-          ),
-        )}
-      </div>
-      {movies.length > 0 && (
-        <table className="compare-table">
-          <thead>
-            <tr>
-              <th>Характеристика</th>
-              {movies.map((m) => (
-                <th key={m.id}>{m.title}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([name, value]) => (
-              <tr key={name}>
-                <th>{name}</th>
-                {movies.map((m) => (
-                  <td key={m.id}>{value(m) || "—"}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </>
-  );
-}
-
 function Evening({
   films,
   close,
@@ -1146,6 +995,15 @@ export default function App() {
   const [toast, setToast] = useState(""),
     [homeGenre, setHomeGenre] = useState("");
   const [comparePicking, setComparePicking] = useState(false);
+  const [undoFeedback, setUndoFeedback] = useState<{
+    movie: Movie;
+    kind: FeedbackKind;
+    message: string;
+  }>();
+  const hidden = new Set([
+    ...(user?.seen_ids ?? []),
+    ...(user?.less_ids ?? []),
+  ]);
   const main = useRef<HTMLElement>(null),
     search = useRef<HTMLInputElement>(null),
     searchBox = useRef<HTMLDivElement>(null);
@@ -1167,10 +1025,13 @@ export default function App() {
   }, [user, version]);
   useEffect(() => {
     if (toast) {
-      const t = setTimeout(() => setToast(""), 3300);
+      const t = setTimeout(
+        () => setToast(""),
+        toast === undoFeedback?.message ? 6500 : 3300,
+      );
       return () => clearTimeout(t);
     }
-  }, [toast]);
+  }, [toast, undoFeedback]);
   const go = useCallback(
     (p: Page) => {
       if (p !== page) {
@@ -1356,10 +1217,32 @@ export default function App() {
       lock.current = false;
     }
   }
+  async function reactToMovie(movie: Movie, kind: FeedbackKind, active = true) {
+    if (!user?.username || lock.current) return;
+    lock.current = true;
+    try {
+      const updated = await api("feedback", { id: movie.id, kind, active });
+      setUser(updated);
+      setVersion((v) => v + 1);
+      const text = !active
+        ? "Действие отменено"
+        : kind === "seen"
+          ? "Фильм отмечен просмотренным"
+          : "Меньше похожих фильмов в подборке";
+      setUndoFeedback(active ? { movie, kind, message: text } : undefined);
+      setToast(text);
+    } catch (error) {
+      setToast(message(error));
+    } finally {
+      lock.current = false;
+    }
+  }
+
   async function logout() {
     try {
       updateUser(await api("logout"));
       setCompare([]);
+      setUndoFeedback(undefined);
       setComparePicking(false);
       setMood("");
       positions.current = {};
@@ -1369,7 +1252,7 @@ export default function App() {
       setToast(message(e));
     }
   }
-  const cards: Cards = (movies, reasons) => (
+  const cards: Cards = (movies, reasons, feedback) => (
     <div className="movie-grid">
       {movies.map((m, i) => (
         <MovieCard
@@ -1380,6 +1263,7 @@ export default function App() {
           save={(m) => void mutate(m, "watch")}
           marked={user?.watch_ids.includes(m.id)}
           reason={reasons?.get(m.id)}
+          feedback={feedback ? (kind) => void reactToMovie(m, kind) : undefined}
         />
       ))}
     </div>
@@ -1681,6 +1565,8 @@ export default function App() {
             )}
             {page === "recs" && (
               <Recommendations
+                key={user.username ?? "guest"}
+                hidden={hidden}
                 mood={mood}
                 setMood={setMood}
                 version={version}
@@ -1701,8 +1587,11 @@ export default function App() {
                     draw={() => setEvening(true)}
                   />
                 )))}
+            {page === "duo" && <Duo open={open} />}
             {page === "compare" && (
               <Compare
+                version={version}
+                signedIn={!!user.username}
                 movies={compare}
                 remove={(id) => setCompare(compare.filter((m) => m.id !== id))}
                 open={open}
@@ -1798,7 +1687,7 @@ export default function App() {
         <Account close={() => setAccount(false)} complete={completeAuth} />
       )}
       {!account && user.needs_onboarding && (
-        <Onboard
+        <SwipeOnboarding
           complete={(s) => {
             completeAuth(s);
             if (!film) go("recs");
@@ -1839,6 +1728,16 @@ export default function App() {
       {toast && (
         <div className="toast" role="status">
           {toast}
+          {undoFeedback?.message === toast && (
+            <button
+              className="feedback-undo"
+              onClick={() =>
+                void reactToMovie(undoFeedback.movie, undoFeedback.kind, false)
+              }
+            >
+              Отменить
+            </button>
+          )}
           <button aria-label="Скрыть уведомление" onClick={() => setToast("")}>
             <X size={14} />
           </button>

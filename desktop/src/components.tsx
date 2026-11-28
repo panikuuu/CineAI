@@ -3,6 +3,8 @@ import {
   ArrowUpRight,
   Bookmark,
   Check,
+  Eye,
+  ThumbsDown,
   ChevronRight,
   Film,
   Heart,
@@ -11,7 +13,7 @@ import {
   Star,
   X,
 } from "lucide-react";
-import { artwork, type Movie } from "./client";
+import { artwork, type FeedbackKind, type Movie } from "./client";
 
 export function parts(value: string | string[] | undefined | null): string[] {
   return Array.isArray(value)
@@ -79,6 +81,7 @@ export function MovieCard({
   eager,
   selected,
   choose,
+  feedback,
 }: {
   movie: Movie;
   open: (m: Movie) => void;
@@ -88,6 +91,7 @@ export function MovieCard({
   eager?: boolean;
   selected?: boolean;
   choose?: (m: Movie) => void;
+  feedback?: (kind: FeedbackKind) => void;
 }) {
   const genres = parts(movie.genres);
   const action = choose || open;
@@ -150,6 +154,24 @@ export function MovieCard({
         </div>
       </div>
       {reason && <p className="card-reason">{reason}</p>}
+      {feedback && (
+        <div className="card-feedback" aria-label="Уточнить рекомендации">
+          <button
+            type="button"
+            onClick={() => feedback("seen")}
+            aria-label={`Уже смотрел: ${movie.title}`}
+          >
+            <Eye size={14} /> Уже смотрел
+          </button>
+          <button
+            type="button"
+            onClick={() => feedback("less")}
+            aria-label={`Меньше такого: ${movie.title}`}
+          >
+            <ThumbsDown size={14} /> Меньше такого
+          </button>
+        </div>
+      )}
     </article>
   );
 }

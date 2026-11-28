@@ -1,0 +1,278 @@
+.duo {
+  --duo-edge: #39363a;
+  max-width: 1220px;
+}
+
+.duo-heading-icon,
+.duo-ready {
+  color: var(--accent);
+}
+
+.duo-viewers,
+.duo-matches-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.duo-picks,
+.duo-match {
+  border: 1px solid var(--duo-edge);
+  border-radius: 18px;
+  background: #1b1b1e;
+}
+
+.duo-picks {
+  min-width: 0;
+  padding: 18px;
+}
+
+.duo-picks-heading,
+.duo-search,
+.duo-selected li,
+.duo-match-movie,
+.duo-suggestions button,
+.duo-controls,
+.duo-controls legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.duo-picks-heading {
+  margin-bottom: 13px;
+}
+
+.duo-picks-heading h2 {
+  font-size: 1rem;
+}
+
+.duo-picks-heading p,
+.duo-hint,
+.duo-match-movie p,
+.duo-reasons dt {
+  color: var(--dim);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.duo-ticket-number {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #332821;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.duo-ready {
+  margin-left: auto;
+}
+
+.duo-picker {
+  position: relative;
+}
+
+.duo-search {
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--duo-edge);
+  border-radius: 12px;
+  background: #232326;
+  color: var(--dim);
+}
+
+.duo-search:focus-within {
+  border-color: var(--accent);
+}
+
+.duo-search input {
+  padding: 0;
+  outline: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text, #f2f1ee);
+  width: 100%;
+  min-width: 0;
+}
+
+.duo-search input:focus-visible {
+  outline: 0;
+}
+
+.duo-suggestions {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  width: 100%;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--duo-edge);
+  background: #212124;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 30%);
+}
+
+.duo-suggestions p {
+  margin: 0;
+  padding: 9px;
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+
+.duo-suggestions button {
+  padding: 6px;
+  width: 100%;
+  text-align: left;
+  border-radius: 9px;
+  transition: background 120ms ease;
+}
+
+.duo-suggestions button:hover,
+.duo-suggestions button[aria-selected="true"] {
+  background: #353538;
+}
+
+.duo-suggestions button span:last-child,
+.duo-selected li > span:nth-child(2),
+.duo-match-movie > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.duo-selected {
+  list-style: none;
+  padding: 0;
+  margin: 9px 0 0;
+}
+
+.duo-selected li {
+  padding: 6px 0;
+  border-bottom: 1px solid #2d2d30;
+}
+
+.duo-selected li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.duo-suggestions .poster,
+.duo-selected .poster {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 39px;
+  border-radius: 5px;
+}
+
+.duo-suggestions .type-poster,
+.duo-selected .type-poster {
+  display: none;
+}
+
+.duo-suggestions strong,
+.duo-selected strong {
+  display: block;
+  font-size: 0.86rem;
+}
+
+.duo-suggestions small,
+.duo-selected small {
+  display: block;
+  margin-top: 2px;
+  color: var(--dim);
+}
+
+.duo-hint {
+  margin-top: 12px;
+}
+
+.duo-controls {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-top: 20px;
+}
+
+.duo-controls fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.duo-controls legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--dim);
+}
+
+.duo-matches {
+  margin-top: 28px;
+}
+
+.duo-matches h2 {
+  margin: 0 0 13px;
+}
+
+.duo-match {
+  overflow: hidden;
+  transition: border-color 140ms ease;
+}
+
+.duo-match:focus-within,
+.duo-match:hover {
+  border-color: #716257;
+}
+
+.duo-match-movie {
+  padding: 12px;
+}
+
+.duo-match-movie .poster {
+  flex: 0 0 53px;
+  width: 53px;
+  height: 80px;
+  border-radius: 8px;
+}
+
+.duo-match-movie h3 {
+  font-size: 1rem;
+  margin-bottom: 5px;
+}
+
+.duo-reasons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 12px 13px;
+  border-top: 1px solid #2d2d30;
+}
+
+.duo-reasons dt {
+  margin-bottom: 4px;
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.duo-reasons dd {
+  font-size: 0.86rem;
+  margin: 0;
+  line-height: 1.4;
+}
+
+@media (max-width: 870px) {
+  .duo-viewers,
+  .duo-matches-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duo-match,
+  .duo-suggestions button {
+    transition: none;
+  }
+}

@@ -1,0 +1,59 @@
+.decision-panel {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  margin: 18px 0;
+  background: #1e1d20;
+  border: 1px solid #373338;
+  border-radius: 18px;
+}
+.decision-criteria button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.decision-result {
+  background: #272323;
+  border-radius: 12px;
+  padding: 13px 16px;
+  color: #f2d5be;
+}
+.decision-result strong {
+  font-size: 17px;
+}
+.decision-result p {
+  margin: 4px 0 0;
+  color: #d0c7c2;
+  line-height: 1.5;
+}
+.decision-result .button {
+  margin-top: 10px;
+}
+.compare-common,
+.compare-meta {
+  color: var(--dim);
+  font-size: 13px;
+}
+.compare-overviews {
+  margin: 12px 0 24px;
+  align-items: start;
+}
+.compare-overviews section {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--surface);
+}
+.compare-overviews h2 {
+  font-size: 17px;
+}
+.compare-overviews p {
+  margin-top: 8px;
+  line-height: 1.55;
+}
+.compare-overviews small {
+  display: block;
+  margin-top: 12px;
+  color: var(--dim);
+}

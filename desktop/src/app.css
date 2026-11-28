@@ -1533,3 +1533,33 @@ h1 {
   align-items: center;
   gap: 7px;
 }
+
+.card-feedback {
+  grid-column: 1 / -1;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+}
+.card-feedback button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+  color: var(--dim);
+  padding: 5px 6px;
+  font-size: 11px;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+.card-feedback button:hover {
+  background: #ffffff15;
+  color: #f4f0ed;
+}
+.toast .feedback-undo {
+  color: var(--accent);
+  font-weight: 600;
+}

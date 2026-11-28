@@ -23,6 +23,8 @@ export interface UserState {
   watch_ids: number[];
   favorite_ids: number[];
   ratings: Record<string, number>;
+  seen_ids: number[];
+  less_ids: number[];
 }
 
 export type Home = {
@@ -62,6 +64,10 @@ export type Profile = {
 
 type Credentials = { username: string; password: string };
 type Selection = { id: number };
+export type FeedbackKind = "seen" | "less";
+export type Affinity = { id: number; fit: number; anchor: string | null };
+export type DuoMatch = { movie: Movie; reason_a: string; reason_b: string };
+type Swipes = { likes: number[]; dislikes: number[] };
 type Rpc = {
   bootstrap: [undefined, { user: UserState; home: Home }];
   catalog: [CatalogQuery, Catalog];
@@ -77,6 +83,14 @@ type Rpc = {
   toggle_watch: [Selection, UserState];
   toggle_favorite: [Selection, UserState];
   profile: [undefined, Profile];
+  feedback: [Selection & { kind: FeedbackKind; active?: boolean }, UserState];
+  onboarding_next: [Swipes & { passed: number[] }, Movie | null];
+  onboard_swipes: [Swipes, UserState];
+  duo: [
+    { likes_a: number[]; likes_b: number[]; max_runtime?: number },
+    DuoMatch[],
+  ];
+  compare_fit: [{ ids: number[] }, Affinity[]];
 };
 
 export function api<K extends keyof Rpc>(
