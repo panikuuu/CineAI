@@ -1,4 +1,5 @@
 .spotlight.hero {
+  --spotlight-interval: 5s;
   min-height: clamp(318px, 33vw, 440px);
   border-radius: 24px;
   background: #22201e;
@@ -15,6 +16,7 @@
 .spotlight-previous {
   object-fit: cover;
   object-position: center 42%;
+  pointer-events: none;
 }
 .spotlight-image {
   animation: spotlight-reveal 0.48s ease both;
@@ -103,10 +105,14 @@
 .spotlight-progress {
   background: #f1d3b7;
   transform-origin: left;
-  animation: spotlight-clock 8s linear both;
+  animation: spotlight-clock var(--spotlight-interval) linear both;
 }
-.spotlight-progress[data-paused="true"] {
+.spotlight-progress[data-paused="true"],
+.spotlight:has(:focus-visible) .spotlight-progress {
   animation-play-state: paused;
+}
+@media (hover: hover) {
+  .spotlight:hover .spotlight-progress { animation-play-state: paused; }
 }
 @keyframes spotlight-clock {
   from {
@@ -159,6 +165,6 @@
     animation: none;
   }
   .spotlight-progress:not([data-paused="true"]) {
-    animation-duration: 8s !important;
+    animation-duration: var(--spotlight-interval) !important;
   }
 }

@@ -12,10 +12,10 @@ import { artwork, type Movie } from "./client";
 import { duration, parts, rating } from "./components";
 import "./spotlight.css";
 
-const slides = new Map<number, Promise<string>>();
+const slides = new Map<number, Promise<string> | string>();
 function readyBackdrop(movie: Movie) {
   const cached = slides.get(movie.id);
-  if (cached) return cached;
+  if (cached) return Promise.resolve(cached);
   const urls = [
     ...new Set(
       [artwork(movie, "backdrop"), movie.backdrop_url].filter(Boolean),
@@ -43,14 +43,15 @@ function readyBackdrop(movie: Movie) {
       resolve("");
     }
   }).then((url) => {
-    if (!url) slides.delete(movie.id);
+    if (url) slides.set(movie.id, url);
+    else slides.delete(movie.id);
     return url;
   });
   slides.set(movie.id, request);
   return request;
 }
 
-type Slide = { movie: Movie; index: number; url: string };
+type Backdrop = { movieId: number; url: string };
 
 function preview(overview: string) {
   const text = overview.trim();
@@ -69,18 +70,16 @@ export default function Spotlight({
   change: (index: number) => void;
   open: (movie: Movie) => void;
 }) {
-  const [current, setCurrent] = useState<Slide>();
-  const [previous, setPrevious] = useState<Slide>();
+  const [current, setCurrent] = useState<Backdrop>();
+  const [previous, setPrevious] = useState<Backdrop>();
   const [playing, setPlaying] = useState(
     () => !matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(!document.hidden);
   const [visible, setVisible] = useState(true);
   const root = useRef<HTMLElement>(null);
-  const nextSlide = films[index];
-  const paused = !playing || hovered || focused || !active || !visible;
+  const movie = films[index];
+  const paused = !playing || !active || !visible;
   const move = (step: number) =>
     change((index + step + films.length) % films.length);
 
@@ -98,54 +97,51 @@ export default function Spotlight({
     };
   }, []);
   useEffect(() => {
-    if (!nextSlide) return;
+    if (!movie) return;
     let mounted = true;
-    readyBackdrop(nextSlide).then((url) => {
-      if (mounted) setCurrent({ movie: nextSlide, index, url });
+    readyBackdrop(movie).then((url) => {
+      if (mounted) setCurrent({ movieId: movie.id, url });
     });
     return () => {
       mounted = false;
     };
-  }, [nextSlide, index]);
+  }, [movie]);
   useEffect(() => {
-    if (!current) return;
-    const following = films[(current.index + 1) % films.length];
-    if (following && following.id !== current.movie.id)
-      void readyBackdrop(following);
+    if (!movie || films.length < 2) return;
+    const next = films[(index + 1) % films.length];
+    const prior = films[(index + films.length - 1) % films.length];
+    void readyBackdrop(next);
+    if (prior !== next) void readyBackdrop(prior);
+  }, [films, index, movie]);
+  useEffect(() => {
+    if (!current?.url) return;
     const timer = window.setTimeout(() => setPrevious(current), 530);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [current, films]);
-  if (!nextSlide) return null;
-  const shown = current ?? { movie: nextSlide, index, url: "" };
-  const movie = shown.movie;
+  }, [current]);
+  if (!movie) return null;
+  const cached = slides.get(movie.id);
+  const backdrop = typeof cached === "string" ? cached : "";
   return (
     <section
       ref={root}
       className="hero spotlight"
       aria-label="Фильм дня"
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-      onFocusCapture={() => setFocused(true)}
-      onBlurCapture={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node))
-          setFocused(false);
-      }}
     >
-      {previous?.url && previous.movie.id !== shown.movie.id && (
+      {backdrop && previous?.url && previous.movieId !== movie.id && (
         <img className="spotlight-previous" alt="" src={previous.url} />
       )}
-      {shown.url && (
+      {backdrop && (
         <img
-          key={movie.id}
+          key={`backdrop-${movie.id}`}
           className="spotlight-image"
-          src={shown.url}
+          src={backdrop}
           alt=""
         />
       )}
       <div className="spotlight-shade" />
-      <div className="hero-copy spotlight-copy" key={movie.id}>
+      <div className="hero-copy spotlight-copy" key={`description-${movie.id}`}>
         <div className="hero-label">
           <Film size={15} />
           Фильм дня
@@ -182,17 +178,14 @@ export default function Spotlight({
                 className="spotlight-lane"
                 type="button"
                 aria-label={film.title}
-                aria-current={i === shown.index ? "true" : undefined}
+                aria-current={i === index ? "true" : undefined}
                 onClick={() => change(i)}
               >
-                {i === shown.index && (
+                {i === index && (
                   <span
-                    key={shown.index}
                     className="spotlight-progress"
-                    data-paused={paused || index !== shown.index}
-                    onAnimationEnd={() => {
-                      if (index === shown.index) move(1);
-                    }}
+                    data-paused={paused}
+                    onAnimationEnd={() => move(1)}
                   />
                 )}
               </button>

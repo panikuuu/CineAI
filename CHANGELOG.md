@@ -1,5 +1,9 @@
 # История выпусков
 
+## [1.7.1] — 2026-11-28
+
+- «Фильм дня» переключается каждые пять секунд, когда автолистание активно. Стрелки меняют фильм сразу, а соседние кадры подгружаются заранее.
+
 ## [1.7.0] — 2026-11-28
 
 - В карточках 72 фильмов появились галереи с 244 отобранными кадрами, подписями и ссылками на источники.
@@ -54,6 +58,7 @@
 
 [1.4.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.4.0
 
+[1.7.1]: https://github.com/panikuuu/CineAI/releases/tag/v1.7.1
 [1.7.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.7.0
 [1.6.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.6.0
 [1.5.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.5.0
