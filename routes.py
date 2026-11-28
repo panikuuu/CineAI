@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import date, datetime
+import gzip
 import hashlib
+import json
 
 import secrets
 from functools import lru_cache
@@ -14,6 +16,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from models import db, LoginSession, Mark, Movie, Rating, RecentView, User
 import recommender
 from taste import next_movie, swipe_ids
+from reviews import review_adjustments
+from franchises import SERIES, series_cards
 
 
 MOODS = {
@@ -21,6 +25,16 @@ MOODS = {
     "Напряжённое": {"Триллер", "Ужасы", "Криминал"},
     "На подумать": {"Детектив", "Фантастика", "Документальный"},
 }
+
+
+RUSSIAN_SECTION = "Русскоязычное кино"
+
+
+@lru_cache(maxsize=1)
+def russian_catalogue_ids():
+    path = Path(__file__).parent / "data" / "russian-catalog.json.gz"
+    with gzip.open(path, "rt", encoding="utf-8") as stream:
+        return frozenset(movie["id"] for movie in json.load(stream))
 
 
 def digest(token):
@@ -107,9 +121,14 @@ class Service:
 
     @lru_cache(maxsize=1)
     def _search_rows(self):
-        return [(movie, (movie.title.casefold(), (movie.original_title or "").casefold()),
-                 ((movie.cast or "") + "|" + (movie.director or "")).casefold(),
-                 frozenset((movie.genres or "").split("|"))) for movie in self._catalogue()]
+        russian = russian_catalogue_ids()
+        return [
+            (movie, (movie.title.casefold(), (movie.original_title or "").casefold()),
+             ((movie.cast or "") + "|" + (movie.director or "")).casefold(),
+             frozenset((movie.genres or "").split("|")) |
+             ({RUSSIAN_SECTION} if movie.id in russian else set()))
+            for movie in self._catalogue()
+        ]
 
     def catalog(self, q="", genre="", year="", min_rating="", page=1, year_from="", year_to=""):
         query = q.strip().casefold()
@@ -155,6 +174,9 @@ class Service:
         genres = Counter(g for m in catalogue for g in (m.genres or "").split("|") if g)
         collections = {g: [m for m in catalogue if g in (m.genres or "").split("|")][:12]
                        for g, _ in genres.most_common(4)}
+        russian = [movie for movie in catalogue if movie.id in russian_catalogue_ids()]
+        if russian:
+            collections[RUSSIAN_SECTION] = russian[:12]
         return dict(featured=featured[offset:]+featured[:offset], best=recommender.top(),
                     collections=collections, recent=[movies[i] for i in recent_ids if i in movies])
 
@@ -164,24 +186,42 @@ class Service:
             allowed = {movie.id for movie, _, _, genres in self._search_rows() if MOODS[mood] & genres}
         ratings, picks = self.user_ratings, sorted(self._marks("pick"))
         seen, less = self.seen_ids, self.less_ids
-        ranked = (recommender.recommend(ratings, picks, user_id=self.user.id, allowed=allowed,
-                                        seen=seen, less=less)
-                  if ratings or picks or less else [])
-        anchors = []
-        strong = [i for i in sorted(ratings, key=ratings.get, reverse=True) if ratings[i] >= 8]
+        ranked = (recommender.recommend(
+            ratings, picks, limit=36, user_id=self.user.id, allowed=allowed,
+            seen=seen, less=less, review_boost=review_adjustments(self, ratings),
+        ) if ratings or picks or less else [])
         excluded = set(ratings) | set(picks) | seen | less
-        positive = (i for i in dict.fromkeys(strong + [p for p in picks if p not in ratings])
-                    if i not in less)
-        for i in list(positive)[:2]:
-            matches = [m for m in recommender.similar(i, limit=50, less=less)
-                       if m.id not in excluded and (allowed is None or m.id in allowed)][:10]
-            if matches:
-                anchors.append((db.session.get(Movie,i), matches))
         available = allowed
         if excluded:
             available = (available - excluded if available is not None else
                          {movie.id for movie in self._catalogue()} - excluded)
-        return dict(for_you=ranked, moods=list(MOODS), best=recommender.top(allowed=available), anchors=anchors)
+        best = recommender.top(limit=36, allowed=available)
+        main_cards = series_cards(ranked or [(m, "") for m in best], allowed=available)
+        used = set(excluded)
+
+        def remember(cards):
+            for item in cards:
+                group = item["series"]
+                if group:
+                    used.update(SERIES[group["id"]][1])
+                else:
+                    used.add(item["movie"].id)
+
+        remember(main_cards)
+        anchors = []
+        anchor_series = []
+        strong = [i for i in sorted(ratings, key=ratings.get, reverse=True) if ratings[i] >= 8]
+        positive = (i for i in dict.fromkeys(strong + [p for p in picks if p not in ratings]) if i not in less)
+        for i in list(positive)[:2]:
+            matches = recommender.similar(i, limit=60, less=less)
+            cards = series_cards([(m, "") for m in matches], limit=10, allowed=available, excluded=used)
+            if cards:
+                anchor = db.session.get(Movie, i)
+                anchors.append((anchor, [item["movie"] for item in cards]))
+                anchor_series.append((anchor, cards))
+                remember(cards)
+        return dict(for_you=ranked[:12], moods=list(MOODS), best=best[:12], anchors=anchors,
+                    series=main_cards, anchor_series=anchor_series)
 
     def tonight(self, mood="", minutes=120):
         if not isinstance(mood, str) or (mood and mood not in MOODS):
@@ -200,7 +240,7 @@ class Service:
         if self.user and (ratings or picks or less):
             return recommender.recommend(
                 ratings, sorted(picks), limit=3, user_id=self.user.id,
-                allowed=available, seen=seen, less=less,
+                allowed=available, seen=seen, less=less, review_boost=review_adjustments(self, ratings),
             )
         return [(movie, "Высоко оценили зрители.") for movie in recommender.top(limit=3, allowed=available)]
 

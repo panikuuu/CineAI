@@ -29,14 +29,13 @@ def prepare(storage, progress):
     executable = Path(sys.executable) if getattr(sys, "frozen", False) else Path(__file__)
     load_dotenv(os.environ.get("CINEAI_ENV", executable.parent / ".env"))
     progress("Открываем каталог", .20)
-    from models import Movie, db
+    from models import db
     from seed import seed_catalog
 
     app = application(storage)
     with app.app_context():
         db.create_all()
-        if not Movie.query.first():
-            seed_catalog()
+        seed_catalog()
         progress("Готовим рекомендации", .58)
         from recommender import get_index
         from routes import Service

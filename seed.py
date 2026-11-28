@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
+from sqlalchemy import text
 from sqlalchemy.dialects.sqlite import insert
 
 from models import Movie, db
@@ -17,12 +19,31 @@ DATA = Path(__file__).resolve().parent / "data"
 IMAGE_BASE = "https://image.tmdb.org/t/p/"
 
 
+BUNDLED_CATALOGS = ("catalog.json.gz", "russian-catalog.json.gz")
+
+
 def seed_catalog():
-    """Insert missing bundled titles atomically while keeping newer TMDB metadata."""
-    with gzip.open(DATA / "catalog.json.gz", "rt", encoding="utf-8") as source:
-        catalog = json.load(source)
-    stmt = insert(Movie.__table__).on_conflict_do_nothing(index_elements=["id"])
-    db.session.execute(stmt, catalog)
+    """Install each packaged catalog once while retaining existing movie records."""
+    db.session.execute(text(
+        "CREATE TABLE IF NOT EXISTS cineai_catalog_seed (name TEXT PRIMARY KEY, digest TEXT NOT NULL)"
+    ))
+    insert_movies = insert(Movie.__table__).on_conflict_do_nothing(index_elements=["id"])
+    for name in BUNDLED_CATALOGS:
+        path = DATA / name
+        compressed = path.read_bytes()
+        digest = hashlib.sha256(compressed).hexdigest()
+        key = {"name": name, "digest": digest}
+        installed = db.session.execute(
+            text("SELECT 1 FROM cineai_catalog_seed WHERE name=:name AND digest=:digest"), key
+        ).scalar()
+        if installed:
+            continue
+
+        db.session.execute(insert_movies, json.loads(gzip.decompress(compressed)))
+        db.session.execute(text(
+            "INSERT INTO cineai_catalog_seed (name, digest) VALUES (:name, :digest) "
+            "ON CONFLICT(name) DO UPDATE SET digest=excluded.digest"
+        ), key)
     db.session.commit()
 
 

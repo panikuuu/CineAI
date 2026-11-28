@@ -41,6 +41,11 @@ def dispatch(service, method, params):
         if not db.session.get(Movie, movie_id):
             raise ValueError("Фильм не найден.")
         return service.record_view(movie_id)
+    if method in {"film_reviews", "save_review", "delete_review"}:
+        from reviews import delete_review, film_reviews, save_review
+        handlers = {"film_reviews": film_reviews, "save_review": save_review, "delete_review": delete_review}
+        result = handlers[method](service, **params)
+        return result if method == "film_reviews" else {"reviews": result, "user": user_state(service)}
     if method == "compare_fit":
         from compare_fit import compare_fit
         return compare_fit(service, **params)

@@ -1,0 +1,136 @@
+.spotlight.hero {
+  min-height: 280px;
+}
+.spotlight-image,
+.spotlight-previous,
+.spotlight-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.spotlight-image,
+.spotlight-previous {
+  object-fit: cover;
+  object-position: center 44%;
+}
+.spotlight-image {
+  animation: spotlight-reveal 0.48s ease both;
+}
+.spotlight-shade {
+  background:
+    linear-gradient(90deg, #101012 0%, #101012c2 33%, #1010122a 72%),
+    linear-gradient(0deg, #101012bf, transparent 50%);
+  pointer-events: none;
+}
+.spotlight-copy {
+  position: relative;
+  animation: spotlight-copy 0.3s ease both;
+  padding-bottom: 29px;
+}
+.spotlight-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 11px;
+  margin: 9px 0 13px;
+  color: #f0e9e5;
+  font-size: 13px;
+}
+.spotlight-meta span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.spotlight-meta svg {
+  color: #edbf99;
+}
+.spotlight-navigation {
+  position: absolute;
+  bottom: 14px;
+  right: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.spotlight-navigation .spotlight-controls {
+  position: static;
+}
+.spotlight-lanes {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 0 5px;
+}
+.spotlight-lane {
+  min-width: 9px;
+  width: 13px;
+  height: 15px;
+  position: relative;
+  padding: 0;
+}
+.spotlight-lane::before,
+.spotlight-progress {
+  position: absolute;
+  inset: 6px 0;
+  content: "";
+  background: #ffffff57;
+  border-radius: 4px;
+}
+.spotlight-lane:hover::before,
+.spotlight-lane[aria-current="true"]::before {
+  background: #ffffff82;
+}
+.spotlight-progress {
+  background: #f1d3b7;
+  transform-origin: left;
+  animation: spotlight-clock 8s linear both;
+}
+.spotlight-progress[data-paused="true"] {
+  animation-play-state: paused;
+}
+@keyframes spotlight-clock {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes spotlight-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes spotlight-copy {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 820px) {
+  .spotlight-lane:not([aria-current="true"]) {
+    display: none;
+  }
+  .spotlight-lane[aria-current="true"] {
+    width: 42px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spotlight-image,
+  .spotlight-copy {
+    animation: none;
+  }
+  .spotlight-progress[data-paused="true"] {
+    animation: none;
+  }
+  .spotlight-progress:not([data-paused="true"]) {
+    animation-duration: 8s !important;
+  }
+}

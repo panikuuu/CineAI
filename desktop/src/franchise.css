@@ -1,0 +1,91 @@
+.franchise-card {
+  align-items: stretch;
+}
+.franchise-cover {
+  min-width: 0;
+  position: relative;
+  isolation: isolate;
+  padding: 2px 5px 0 0;
+}
+.franchise-cover::before,
+.franchise-cover::after {
+  position: absolute;
+  content: "";
+  inset: 3px 1px 1px 9px;
+  border-radius: 8px;
+  z-index: -1;
+  transform: rotate(5deg);
+  background: #6b5145;
+  border: 1px solid #ffffff30;
+}
+.franchise-cover::after {
+  inset: 6px -1px 1px 10px;
+  z-index: -2;
+  transform: rotate(8deg);
+  background: #382e31;
+}
+.franchise-cover .poster {
+  display: block;
+}
+.franchise-card-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 7px 3px 4px;
+}
+.franchise-kind,
+.franchise-action,
+.franchise-modal-meta {
+  align-items: center;
+  display: flex;
+}
+.franchise-kind {
+  gap: 5px;
+  color: var(--accent);
+  font-size: 11px;
+}
+.franchise-card-copy h3 {
+  font-size: 14px;
+  line-height: 1.28;
+  margin: 4px 0 5px;
+  overflow-wrap: anywhere;
+}
+.franchise-count {
+  color: var(--dim);
+  font-size: 11px;
+}
+.franchise-action {
+  color: #ded0c6;
+  font-size: 11px;
+  gap: 3px;
+  margin-top: auto;
+  padding-top: 7px;
+}
+.franchise-action svg {
+  transition: transform 0.16s ease;
+}
+.franchise-card:hover .franchise-action svg {
+  transform: translateX(3px);
+}
+.franchise-modal-meta {
+  color: var(--dim);
+  font-size: 13px;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.franchise-modal .movie-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 670px) {
+  .franchise-modal .movie-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .franchise-action svg {
+    transition: none;
+  }
+  .franchise-card:hover .franchise-action svg {
+    transform: none;
+  }
+}

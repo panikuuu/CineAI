@@ -52,3 +52,10 @@ class RecentView(db.Model):
     user_id = db.Column(db.ForeignKey("user.id"), primary_key=True)
     movie_id = db.Column(db.ForeignKey("movie.id"), primary_key=True)
     opened = db.Column(db.DateTime, nullable=False)
+
+class Review(db.Model):
+    user_id = db.Column(db.ForeignKey("user.id"), primary_key=True)
+    movie_id = db.Column(db.ForeignKey("movie.id"), primary_key=True)
+    body = db.Column(db.Text, nullable=False)
+    spoiler = db.Column(db.Boolean, nullable=False, default=False)
+    updated = db.Column(db.DateTime, nullable=False)

@@ -15,7 +15,6 @@ import {
   CircleUserRound,
   Compass,
   Dice5,
-  Film,
   House,
   Library,
   ListFilter,
@@ -32,7 +31,6 @@ import {
 } from "lucide-react";
 import {
   api,
-  artwork,
   type FeedbackKind,
   type Movie,
   type UserState,
@@ -56,6 +54,9 @@ import logo from "../../assets/cineai-logo.png";
 import "./app.css";
 import Compare from "./Compare";
 import Tonight from "./Tonight";
+import Spotlight from "./Spotlight";
+import { FilmFrames, ReviewPanel } from "./FilmExtras";
+import FranchiseShelf from "./FranchiseShelf";
 import Duo from "./Duo";
 import SwipeOnboarding from "./SwipeOnboarding";
 
@@ -191,98 +192,6 @@ type Cards = (
   feedback?: boolean,
 ) => ReactNode;
 
-function Hero({
-  films,
-  index,
-  change,
-  open,
-}: {
-  films: Movie[];
-  index: number;
-  change: (n: number) => void;
-  open: (m: Movie) => void;
-}) {
-  const film = films[index % films.length];
-  const [image, setImage] = useState<{ url: string; id: number } | null>(null);
-  useEffect(() => {
-    if (!film) {
-      setImage(null);
-      return;
-    }
-    let live = true;
-    const urls = [
-      ...new Set(
-        [artwork(film, "backdrop"), film.backdrop_url].filter(Boolean),
-      ),
-    ];
-    const loader = new Image();
-    let i = 0;
-    loader.onload = () => {
-      if (live) setImage({ url: loader.src, id: film.id });
-    };
-    loader.onerror = () => {
-      if (++i < urls.length) loader.src = urls[i];
-      else if (live) setImage(null);
-    };
-    if (urls.length) loader.src = urls[0];
-    else setImage(null);
-    return () => {
-      live = false;
-      loader.onload = loader.onerror = null;
-    };
-  }, [film]);
-  if (!film) return null;
-  return (
-    <section className="hero" aria-label="Фильм дня">
-      {image && (
-        <img key={image.id} className="hero-image" alt="" src={image.url} />
-      )}
-      <div className="hero-shade" />
-      <div className="hero-copy">
-        <div className="hero-label">
-          <Film size={14} />
-          Фильм дня
-        </div>
-        <h2>{film.title}</h2>
-        <p>
-          {[
-            film.year,
-            parts(film.genres).slice(0, 2).join(", "),
-            duration(film.runtime),
-          ]
-            .filter(Boolean)
-            .join("  ·  ")}
-        </p>
-        <button className="button light" onClick={() => open(film)}>
-          О фильме
-          <ArrowUpRight size={15} />
-        </button>
-      </div>
-      {films.length > 1 && (
-        <div className="hero-controls">
-          <button
-            className="icon-button"
-            aria-label="Предыдущий фильм дня"
-            onClick={() => change((index - 1 + films.length) % films.length)}
-          >
-            <ChevronLeft />
-          </button>
-          <span>
-            {(index % films.length) + 1} / {films.length}
-          </span>
-          <button
-            className="icon-button"
-            aria-label="Следующий фильм дня"
-            onClick={() => change((index + 1) % films.length)}
-          >
-            <ChevronRight />
-          </button>
-        </div>
-      )}
-    </section>
-  );
-}
-
 function CatalogPage({
   query,
   filters,
@@ -347,6 +256,11 @@ function CatalogPage({
           </button>
           <button onClick={() => change({ ...clean, genre: ["Фантастика"] })}>
             Фантастика
+          </button>
+          <button
+            onClick={() => change({ ...clean, genre: ["Русскоязычное кино"] })}
+          >
+            Русскоязычное кино
           </button>
         </div>
       )}
@@ -524,7 +438,10 @@ function Recommendations({
   mood,
   setMood,
   version,
-  cards,
+  open,
+  save,
+  watchIds,
+  feedback,
   login,
   guest,
   hidden,
@@ -532,7 +449,10 @@ function Recommendations({
   mood: string;
   setMood: (m: string) => void;
   version: number;
-  cards: Cards;
+  open: (movie: Movie) => void;
+  save?: (movie: Movie) => void;
+  watchIds: number[];
+  feedback?: (movie: Movie, kind: FeedbackKind) => void;
   login: () => void;
   guest: boolean;
   hidden: Set<number>;
@@ -550,8 +470,7 @@ function Recommendations({
     data.data ?? (last.current?.mood === mood ? last.current.data : undefined);
   const moods = results?.moods ??
     initial?.moods ?? ["Лёгкое", "Напряжённое", "На подумать"];
-  const visible = (movies: Movie[]) =>
-    movies.filter((movie) => !hidden.has(movie.id));
+  const shelfProps = { open, save, watchIds, hidden, feedback };
   return (
     <>
       <div className="page-heading">
@@ -575,11 +494,7 @@ function Recommendations({
         <>
           {results.for_you.length ? (
             <Section title="Для вас">
-              {cards(
-                visible(results.for_you.map(([m]) => m)),
-                new Map(results.for_you.map(([m, r]) => [m.id, r])),
-                !guest,
-              )}
+              <FranchiseShelf items={results.series} {...shelfProps} />
             </Section>
           ) : (
             <>
@@ -593,16 +508,16 @@ function Recommendations({
                 </div>
               )}
               <Section title="Топ по оценкам зрителей">
-                {cards(visible(results.best), undefined, !guest)}
+                <FranchiseShelf items={results.series} {...shelfProps} />
               </Section>
             </>
           )}
-          {results.anchors.map(([anchor, films]) => (
+          {results.anchor_series.map(([anchor, cards]) => (
             <Section
               key={anchor.id}
               title={`Если понравился «${anchor.title}»`}
             >
-              {cards(visible(films), undefined, !guest)}
+              <FranchiseShelf items={cards} {...shelfProps} />
             </Section>
           ))}
         </>
@@ -699,6 +614,8 @@ function FilmDetail({
   compare,
   open,
   person,
+  onUpdate,
+  login,
 }: {
   movie: Movie;
   close: () => void;
@@ -708,6 +625,8 @@ function FilmDetail({
   compare: (m: Movie) => void;
   open: (m: Movie) => void;
   person: (q: string) => void;
+  onUpdate: (user: UserState) => void;
+  login: () => void;
 }) {
   const result = useResource(String(movie.id), () =>
     api("detail", { id: movie.id }),
@@ -806,6 +725,13 @@ function FilmDetail({
             )}
           </aside>
         </div>
+        <FilmFrames movie={movie} />
+        <ReviewPanel
+          movie={movie}
+          user={user}
+          onUpdate={onUpdate}
+          login={login}
+        />
         {result.error ? (
           <LoadIssue error={result.error} retry={result.retry} />
         ) : current?.similar_movies.length ? (
@@ -1488,7 +1414,7 @@ export default function App() {
                     <h1>Главная</h1>
                   </div>
                 </div>
-                <Hero
+                <Spotlight
                   films={home.featured}
                   index={heroIndex}
                   change={setHeroIndex}
@@ -1572,7 +1498,14 @@ export default function App() {
                 mood={mood}
                 setMood={setMood}
                 version={version}
-                cards={cards}
+                open={open}
+                watchIds={user.watch_ids}
+                save={(movie) => void mutate(movie, "watch")}
+                feedback={
+                  user.username
+                    ? (movie, kind) => void reactToMovie(movie, kind)
+                    : undefined
+                }
                 login={() => setAccount(true)}
                 guest={!user.username}
               />
@@ -1683,6 +1616,8 @@ export default function App() {
           compare={addCompare}
           open={open}
           person={(q) => showSearch(q, clean)}
+          onUpdate={updateUser}
+          login={() => setAccount(true)}
         />
       )}
       {account && (

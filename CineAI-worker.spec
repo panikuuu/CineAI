@@ -5,7 +5,7 @@ data = Path(SPECPATH) / "data"
 a = Analysis(
     ["cineai_rpc.py"],
     datas=[(str(data / name), "data") for name in
-           ("catalog.json.gz", "ratings.csv.gz", "MovieLens-README.txt", "SOURCES.md")],
+           ("catalog.json.gz", "ratings.csv.gz", "MovieLens-README.txt", "SOURCES.md", "review-headlines.json", "russian-catalog.json.gz")],
     hiddenimports=["sklearn.utils._weight_vector"],
     excludes=["tkinter", "_tkinter", "pyi_splash", "desktop_splash", "desktop_ui",
               "matplotlib", "pytest", "notebook"],

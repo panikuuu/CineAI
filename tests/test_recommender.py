@@ -39,6 +39,20 @@ class RecommendationTests(unittest.TestCase):
         self.assertAlmostEqual(predictions[1], shrunk_rating + .20 * (1 - shrunk_rating))
         self.assertEqual(self.index.collaborative_scores({1: 10}, None), (None, None))
 
+    def test_one_rating_changes_the_neighbour_cohort(self):
+        sample = [(user, film, value) for user in range(1, 9)
+                  for film, value in ([(1, 5), (2, 5), (3, 1)] if user <= 4
+                                     else [(1, 1), (2, 1), (3, 5)])]
+        training = pd.DataFrame(sample, columns=["userId", "tmdbId", "rating"])
+        index = CatalogIndex(self.movies, training)
+        positive, explanation = index.short_history_scores({1: 10}, [])
+        negative, _ = index.short_history_scores({1: 2}, [])
+        self.assertGreater(positive[1], positive[2])
+        self.assertGreater(negative[2], negative[1])
+        self.assertEqual(explanation[1], index.positions[1])
+        self.assertEqual(index.short_history_scores({1: 6}, []), (None, None))
+        self.assertEqual(index.rank({1: 10}, [], 10, allowed={1}), [])
+
     def test_cold_start(self):
         self.assertEqual([k for k, _ in self.index.rank({}, [], 2)], [1, 2])
 

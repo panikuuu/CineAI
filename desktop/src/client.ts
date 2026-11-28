@@ -52,9 +52,29 @@ export type Detail = { movie: Movie; similar_movies: Movie[] };
 export type Recommendations = {
   for_you: [Movie, string][];
   anchors: [Movie, Movie[]][];
+  series: SeriesEntry[];
+  anchor_series: [Movie, SeriesEntry[]][];
   moods: string[];
   best: Movie[];
 };
+export type FilmReviews = {
+  mine: LocalReview | null;
+  local: LocalReview[];
+  external: { title: string; rating: number }[];
+  source_url: string | null;
+};
+type LocalReview = {
+  author: string;
+  text: string;
+  rating: number | null;
+  spoiler: boolean;
+};
+export type SeriesEntry = {
+  movie: Movie;
+  reason: string;
+  series: { id: string; title: string; films: Movie[] } | null;
+};
+
 export type Profile = {
   watchlist: Movie[];
   favorites: Movie[];
@@ -83,6 +103,12 @@ type Rpc = {
   toggle_watch: [Selection, UserState];
   toggle_favorite: [Selection, UserState];
   tonight: [{ mood: string; minutes: number }, [Movie, string][]];
+  film_reviews: [Selection, FilmReviews];
+  save_review: [
+    Selection & { body: string; score: number; spoiler: boolean },
+    { reviews: FilmReviews; user: UserState },
+  ];
+  delete_review: [Selection, { reviews: FilmReviews; user: UserState }];
   profile: [undefined, Profile];
   feedback: [Selection & { kind: FeedbackKind; active?: boolean }, UserState];
   onboarding_next: [Swipes & { passed: number[] }, Movie | null];

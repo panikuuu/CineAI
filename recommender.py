@@ -67,13 +67,17 @@ class CatalogIndex:
         self.movies = list(movies)
         self.positions = {movie.id: idx for idx, movie in enumerate(self.movies)}
         self.ids = np.array(list(self.positions), dtype=int)
-        self.terms = TfidfVectorizer(dtype=np.float32, strip_accents="unicode",
-                                     token_pattern=r"(?u)\b\w+\b").fit_transform(
-                                         features(movie) for movie in self.movies)
+        self.vectorizer = TfidfVectorizer(dtype=np.float32, strip_accents="unicode",
+                                          token_pattern=r"(?u)\b\w+\b")
+        self.terms = self.vectorizer.fit_transform(features(movie) for movie in self.movies)
         self.bayes = (np.asarray(prior_scores) if prior_scores is not None else
                       bayesian([movie.rating or 0 for movie in self.movies],
                                [movie.votes or 0 for movie in self.movies]))
         self.training = make_matrix(training, self.positions, 2.)
+        self.approvals = self.training.copy()
+        self.approvals.data = (self.approvals.data >= 8.).astype(np.float32)
+        self.approvals.eliminate_zeros()
+        self.approval_totals = np.asarray(self.approvals.sum(axis=0)).ravel()
 
     def content_scores(self, ratings, picks, less=()):
         profile = {key: .78 for key in picks if key in self.positions}
@@ -129,6 +133,44 @@ class CatalogIndex:
         score = prediction / 10 + .20 * reach * (1 - prediction / 10)
         return score, usable
 
+    def short_history_scores(self, ratings, picks, excluded_row=None):
+        """Condition on viewers who gave similar scores to known films."""
+        known = {movie_id: 9 for movie_id in picks if movie_id in self.positions}
+        known.update({movie_id: value for movie_id, value in ratings.items()
+                      if movie_id in self.positions})
+        if not 1 <= len(known) < 8 or not self.approvals.shape[0]:
+            return None, None
+        anchors = np.array([self.positions[movie_id] for movie_id in known])
+        scores = np.array(list(known.values()), dtype=float)
+        strength = np.abs(scores - 5.5) / 4.5
+        observed = self.training[:, anchors].toarray()
+        matches = np.maximum(0., 1 - np.abs(observed - scores) / 3.)
+        matches *= (observed != 0) * strength
+        counts = self.approval_totals
+        viewers = matches.shape[0]
+        if excluded_row is not None:
+            matches[excluded_row, :] = 0.
+            counts = counts - self.approvals.getrow(excluded_row).toarray().ravel()
+            viewers -= 1
+        support = matches.sum(axis=0)
+        usable = (support >= 2.) & (strength >= 1 / 3)
+        if not usable.any():
+            return None, None
+        anchors, matches = anchors[usable], matches[:, usable]
+        weights, support = strength[usable], support[usable]
+        prior = (counts + .5) / (viewers + 1.)
+        approvals = self.approvals.T @ matches
+        conditional = (approvals + 16 * prior[:, None]) / (support + 16)
+        # Discount films many people already know, while shrinking small cohorts
+        # back toward the approval frequency in the full training set.
+        adjusted = conditional / np.sqrt(prior[:, None] + .035)
+        evidence = (conditional - prior[:, None]) * weights
+        trustworthy = (approvals >= 2.) & (evidence > .004)
+        strongest = np.where(trustworthy, evidence, -np.inf).argmax(axis=1)
+        explanations = np.where(trustworthy.any(axis=1), anchors[strongest], -1)
+        fade = min(1., (8 - len(known)) / 3.)
+        return fade * np.average(adjusted, axis=1, weights=weights), explanations
+
     def diversify(self, candidates, scores, limit):
         """Prefer distinct films when personalized scores are nearly tied."""
         shortlist = np.asarray(candidates[:max(40, 4 * limit)], dtype=int)
@@ -146,7 +188,7 @@ class CatalogIndex:
         return selected
 
     def rank(self, ratings, picks, limit, weights=None, live=None, excluded_row=None, allowed=None,
-             seen=(), less=()):
+             seen=(), less=(), review_boost=None, short_history=True):
         weights = DEFAULT_WEIGHTS if weights is None else weights
         content, anchors = self.content_scores(ratings, picks, less)
         cf, supported = self.collaborative_scores(ratings, live, excluded_row)
@@ -161,7 +203,17 @@ class CatalogIndex:
             numerator += cf_weight * cf
         total = wb + wc + cf_weight
         blended = np.divide(numerator, total, out=self.bayes.copy() / 10, where=total > 0)
+        short, cohort_anchors = None, None
+        short_weight = .35 * min(1., weights["CF"] / DEFAULT_WEIGHTS["CF"])
+        if short_history and short_weight:
+            short, cohort_anchors = self.short_history_scores(ratings, picks, excluded_row)
+            if short is not None:
+                blended += short_weight * short
         blocked = set(ratings) | set(picks) | set(seen) | set(less)
+        review_boost = review_boost or {}
+        for movie_id, (amount, _) in review_boost.items():
+            if movie_id in self.positions:
+                blended[self.positions[movie_id]] += amount
         order = [idx for idx in np.lexsort((self.ids, -blended)) if self.ids[idx] not in blocked and (allowed is None or self.ids[idx] in allowed)]
         limit = max(0, limit)
         ranked = self.diversify(order, blended, limit) if wc or wf else order[:limit]
@@ -191,6 +243,15 @@ class CatalogIndex:
                 best = wc * (content[idx] - .5)
             if cf is not None and supported[idx] and cf[idx] >= .70 and wf * (cf[idx] - .55) > best:
                 reason = "Высоко оценили зрители с похожими вкусами."
+            if cohort_anchors is not None and cohort_anchors[idx] >= 0 and short_weight * short[idx] > .045:
+                reference = self.movies[cohort_anchors[idx]]
+                if reference.id in ratings:
+                    reason = f"Высоко оценили зрители с близкой к вашей оценкой фильма «{reference.title}»."
+                else:
+                    reason = f"Высоко оценили зрители, которым тоже понравился фильм «{reference.title}»."
+            adjustment, review_reason = review_boost.get(int(self.ids[idx]), (0., ""))
+            if adjustment >= .012 and review_reason:
+                reason += " " + review_reason
             results.append((int(self.ids[idx]), reason))
         return results
 
@@ -243,7 +304,7 @@ def similar(movie_id, limit=8, less=()):
     return [movies[key] for key in ids]
 
 
-def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), less=()):
+def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), less=(), review_boost=None):
     from models import Rating, db
     index = get_index()
     if index is None:
@@ -260,6 +321,6 @@ def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), les
                for name, default in DEFAULT_WEIGHTS.items()}
     if any(not np.isfinite(value) or value < 0 for value in weights.values()):
         raise ValueError("Recommendation weights must be finite and nonnegative")
-    ranked = index.rank(ratings, picks, limit, weights, live, allowed=allowed, seen=seen, less=less)
+    ranked = index.rank(ratings, picks, limit, weights, live, allowed=allowed, seen=seen, less=less, review_boost=review_boost)
     movies = movie_lookup([key for key, _ in ranked])
     return [(movies[key], explanation) for key, explanation in ranked]

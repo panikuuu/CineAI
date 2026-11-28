@@ -48,12 +48,14 @@ class RpcTests(unittest.TestCase):
             self.assertIn("error", bad)
             self.assertTrue(signup["result"]["needs_onboarding"])
 
-            detail, recent, picked, marked, fav, rated, profile, recs, home = run_batch([
+            detail, recent, picked, marked, fav, rated, profile, recs, home, russian, reviews = run_batch([
                 req(6, "detail", id=27205), req(7, "record_view", id=27205),
                 req(8, "onboard", ids=[27205, 13, 550]),
                 req(9, "toggle_watch", id=603), req(10, "toggle_favorite", id=603),
                 req(11, "rate", id=603, score=9), req(12, "profile"),
                 req(13, "recommendations", mood="Лёгкое"), req(14, "bootstrap"),
+                req(24, "catalog", genre="Русскоязычное кино"),
+                req(25, "film_reviews", id=157336),
             ])
             self.assertEqual(detail["result"]["movie"]["id"], 27205)
             self.assertIsNone(recent["result"])
@@ -63,7 +65,11 @@ class RpcTests(unittest.TestCase):
             self.assertEqual(rated["result"]["ratings"], {"603": 9})
             self.assertEqual(profile["result"]["stats"]["count"], 1)
             self.assertTrue(recs["result"]["for_you"])
+            self.assertTrue(recs["result"]["series"])
             self.assertEqual(home["result"]["home"]["recent"][0]["id"], 27205)
+            self.assertGreaterEqual(russian["result"]["total"], 647)
+            self.assertEqual(len(reviews["result"]["external"]), 3)
+            self.assertIsNone(reviews["result"]["mine"])
 
             restored, guest, signed_in, fit, marked_seen, suggestions, undone, duo, tonight = run_batch([
                 req(15, "bootstrap"), req(16, "logout"),
