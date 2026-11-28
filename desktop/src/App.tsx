@@ -56,7 +56,8 @@ import Compare from "./Compare";
 import Tonight from "./Tonight";
 import Spotlight from "./Spotlight";
 import HomeShelf from "./HomeShelf";
-import { FilmFrames, ReviewPanel } from "./FilmExtras";
+import { ReviewPanel } from "./FilmExtras";
+import FilmFrames from "./FilmFrames";
 import FranchiseShelf from "./FranchiseShelf";
 import Duo from "./Duo";
 import SwipeOnboarding from "./SwipeOnboarding";
@@ -726,7 +727,7 @@ function FilmDetail({
             )}
           </aside>
         </div>
-        <FilmFrames movie={movie} />
+        <FilmFrames key={movie.id} movie={movie} />
         <ReviewPanel
           movie={movie}
           user={user}

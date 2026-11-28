@@ -1,98 +1,12 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, MessageSquare, Star } from "lucide-react";
+import { MessageSquare, Star } from "lucide-react";
 import {
   api,
-  artwork,
   type FilmReviews,
   type Movie,
   type UserState,
 } from "./client";
-import sources from "../../data/trailer-frames/sources.json";
 import "./film-extras.css";
-
-const stills = import.meta.glob("../../data/trailer-frames/*.jpg", {
-  eager: true,
-  import: "default",
-  query: "?url",
-}) as Record<string, string>;
-
-export function FilmFrames({ movie }: { movie: Movie }) {
-  const backdrop = artwork(movie, "backdrop");
-  const [broken, setBroken] = useState<string[]>([]);
-  const frames = [
-    backdrop,
-    ...[1, 2, 3].map(
-      (i) => stills[`../../data/trailer-frames/${movie.id}-${i}.jpg`],
-    ),
-  ].filter((url): url is string => !!url && !broken.includes(url));
-  const [index, setIndex] = useState(0);
-  const url = frames[index % frames.length];
-  const trailer = sources[movie.id as unknown as keyof typeof sources];
-  if (!url) return null;
-  const go = (step: number) =>
-    setIndex((i) => (i + step + frames.length) % frames.length);
-  return (
-    <section className="film-frames" aria-label="Кадры фильма">
-      <div className="film-extra-heading">
-        <h3>Кадры</h3>
-        {trailer && (
-          <small>
-            {url === backdrop ? "Кадр из каталога" : "Из официального трейлера"}
-          </small>
-        )}
-      </div>
-      <div className="frame-view">
-        <img
-          key={url}
-          src={url}
-          alt={`Кадр ${(index % frames.length) + 1} · «${movie.title}»`}
-          loading="lazy"
-          onError={() => setBroken((list) => [...list, url])}
-        />
-        {frames.length > 1 && (
-          <div className="frame-controls">
-            <button
-              className="icon-button"
-              aria-label="Предыдущий кадр"
-              onClick={() => go(-1)}
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <span>
-              {(index % frames.length) + 1} / {frames.length}
-            </span>
-            <button
-              className="icon-button"
-              aria-label="Следующий кадр"
-              onClick={() => go(1)}
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
-        )}
-      </div>
-      {frames.length > 1 && (
-        <div className="frame-thumbnails">
-          {frames.map((frame, i) => (
-            <button
-              key={frame}
-              aria-label={`Открыть кадр ${i + 1}`}
-              aria-pressed={i === index % frames.length}
-              onClick={() => setIndex(i)}
-            >
-              <img
-                src={frame}
-                alt=""
-                loading="lazy"
-                onError={() => setBroken((list) => [...list, frame])}
-              />
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
 
 export function ReviewPanel({
   movie,

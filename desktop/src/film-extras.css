@@ -6,62 +6,8 @@
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
-.film-extra-heading small {
-  color: var(--dim);
-  font-size: 12px;
-}
-.film-frames,
 .film-reviews {
   margin: 22px 0;
-}
-.frame-view {
-  aspect-ratio: 16 / 8.5;
-  position: relative;
-  border-radius: 13px;
-  overflow: hidden;
-  background: #151417;
-  border: 1px solid var(--line);
-}
-.frame-view > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  animation: frame-enter 0.22s ease-out both;
-}
-.frame-controls {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  position: absolute;
-  bottom: 10px;
-  right: 10px;
-  padding: 3px 5px;
-  border-radius: 12px;
-  background: #121218da;
-  font-size: 12px;
-}
-.frame-thumbnails {
-  display: flex;
-  gap: 7px;
-  margin: 7px 0;
-  overflow-x: auto;
-}
-.frame-thumbnails button {
-  padding: 0;
-  overflow: hidden;
-  border-radius: 7px;
-  flex: none;
-  width: 82px;
-  aspect-ratio: 16 / 9;
-  border: 2px solid transparent;
-}
-.frame-thumbnails button[aria-pressed="true"] {
-  border-color: var(--accent);
-}
-.frame-thumbnails img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 .review-form {
   display: grid;
@@ -149,12 +95,4 @@
 .review-external a {
   color: var(--accent);
   font-size: 12px;
-}
-@keyframes frame-enter {
-  from {
-    opacity: 0.3;
-  }
-  to {
-    opacity: 1;
-  }
 }

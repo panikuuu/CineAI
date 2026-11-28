@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { artwork, type Movie } from "./client";
+import galleryData from "../../data/film-gallery.json";
+import "./film-frames.css";
+
+type Frame = { image: string; thumb: string; caption: string; width: number; height: number };
+type Gallery = { source: string; credit: string; frames: Frame[] };
+const galleries: Record<string, Gallery> = galleryData;
+const minWideEquivalent = 960;
+const minHeight = 400;
+
+function FrameThumb({ frame, active, choose }: { frame: Frame; active: boolean; choose: () => void }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <button type="button" aria-label={frame.caption} aria-pressed={active} onClick={choose}>
+      {!broken && <img src={frame.thumb} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />}
+      {broken && <span>{frame.caption}</span>}
+    </button>
+  );
+}
+
+export default function FilmFrames({ movie }: { movie: Movie }) {
+  const gallery = galleries[movie.id];
+  const section = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [requested, setRequested] = useState<string>();
+  const [displayed, setDisplayed] = useState<Frame>();
+  const fallbacks = [artwork(movie, "backdrop"), movie.backdrop_url];
+  const fallback = fallbacks.find((url) => url && !failed.includes(url));
+  const frames = gallery?.frames.filter((frame) => !failed.includes(frame.image)) ?? [];
+  const index = Math.max(0, frames.findIndex((frame) => frame.image === requested));
+  const selected = frames[index];
+  const next = frames[(index + 1) % frames.length];
+  const show = (offset: number) => setRequested(frames[(index + offset + frames.length) % frames.length]?.image);
+  const readyPosition = frames.findIndex((frame) => frame.image === displayed?.image);
+
+  useEffect(() => {
+    if (!section.current || !gallery) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(section.current);
+    return () => observer.disconnect();
+  }, [gallery]);
+
+  useEffect(() => {
+    if (!visible || !selected) return;
+    let active = true;
+    const image = new Image();
+    const reject = () => {
+      if (!active) return;
+      active = false;
+      setFailed((list) => [...list, selected.image]);
+    };
+    const timeout = window.setTimeout(reject, 6000);
+    image.decoding = "async";
+    image.src = selected.image;
+    image.decode().then(() => {
+      if (!active) return;
+      const wideEquivalent = Math.max(image.naturalWidth, image.naturalHeight * 16 / 9);
+      if (wideEquivalent < minWideEquivalent || image.naturalHeight < minHeight) {
+        reject();
+        return;
+      }
+      setDisplayed(selected);
+    }, reject).finally(() => window.clearTimeout(timeout));
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [selected, visible]);
+
+  useEffect(() => {
+    if (!displayed || displayed !== selected || !next || next === selected) return;
+    const image = new Image();
+    image.fetchPriority = "low";
+    image.src = next.image;
+  }, [displayed, next, selected]);
+
+  const main = displayed?.image || fallback;
+  if (!main && !selected) return null;
+  return (
+    <section className="film-frames" aria-label="Кадры фильма" ref={section}>
+      <header className="film-extra-heading">
+        <h3>Кадры</h3>
+        {gallery && (
+          <a href={gallery.source} target="_blank" rel="noreferrer">{gallery.credit} <ArrowUpRight size={13} /></a>
+        )}
+      </header>
+      <figure className="frame-gallery">
+        <div className="frame-view">
+          {main && (
+            <img
+              key={main}
+              src={main}
+              alt={displayed ? `${movie.title}. ${displayed.caption}` : `Изображение к фильму «${movie.title}»`}
+              loading={displayed ? "eager" : "lazy"}
+              decoding="async"
+              style={displayed ? { maxWidth: displayed.width, maxHeight: displayed.height } : undefined}
+              onError={() => {
+                setFailed((list) => [...list, main]);
+                if (displayed?.image === main) setDisplayed(undefined);
+              }}
+            />
+          )}
+          {!main && selected && <span className="frame-wait">Загружаем кадры…</span>}
+          {visible && frames.length > 1 && (
+            <div className="frame-controls" role="group" aria-label="Переключение кадров" onKeyDown={(event) => {
+              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                event.preventDefault();
+                show(event.key === "ArrowLeft" ? -1 : 1);
+              }
+            }}>
+              <button type="button" className="icon-button" aria-label="Предыдущий кадр" onClick={() => show(-1)}><ChevronLeft size={18} /></button>
+              <span>{Math.max(0, readyPosition) + 1} / {frames.length}</span>
+              <button type="button" className="icon-button" aria-label="Следующий кадр" onClick={() => show(1)}><ChevronRight size={18} /></button>
+            </div>
+          )}
+        </div>
+        <figcaption aria-live="polite">{displayed?.caption || (fallback ? "Изображение из каталога" : "")}</figcaption>
+      </figure>
+      {visible && frames.length > 1 && (
+        <div className="frame-thumbnails">
+          {frames.map((frame) => (
+            <FrameThumb key={frame.image} frame={frame} active={frame === displayed} choose={() => setRequested(frame.image)} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
