@@ -93,7 +93,7 @@ export function MovieCard({
   choose?: (m: Movie) => void;
   feedback?: (kind: FeedbackKind) => void;
 }) {
-  const genres = parts(movie.genres);
+  const genres = [...new Set([...parts(movie.genres), ...(movie.facets ?? [])])];
   const action = choose || open;
   return (
     <article
@@ -140,7 +140,7 @@ export function MovieCard({
           </span>
         )}
         <div className="card-tags">
-          {genres.slice(0, 2).map((g) => (
+          {genres.slice(0, 4).map((g) => (
             <span key={g}>{g}</span>
           ))}
         </div>

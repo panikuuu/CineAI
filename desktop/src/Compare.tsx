@@ -338,7 +338,7 @@ export default function Compare({
       </div>
       {result && (
         <>
-          <CompareStory key={pair} movies={[movies[0], movies[1]]} open={open} />
+          <CompareStory key={pair} movies={[movies[0], movies[1]]} open={open} version={version} />
           <details className="compare-facts">
             <summary>Время, оценки и совпадение по вкусу</summary>
           <section className="decision-panel" aria-label="Выбор для вечера">

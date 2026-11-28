@@ -1,7 +1,10 @@
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
+from film_metadata import film_facets
 from main import application
 from models import RecentView, db
 from routes import Service
@@ -28,9 +31,11 @@ class DesktopUpgradeTests(unittest.TestCase):
                 self.assertEqual(service.username, "Старый профиль")
                 self.assertEqual(service.watch_ids, {603})
                 self.assertEqual(service.user_ratings, {862: 8})
-                service.record_view(603)
-                service.record_view(155)
-                service.record_view(603)
+                with patch("routes.datetime") as clock:
+                    clock.utcnow.return_value = datetime(2026, 1, 1)
+                    service.record_view(603)
+                    service.record_view(155)
+                    service.record_view(603)
                 home = service.home()
                 self.assertEqual([m.id for m in home["recent"]], [603, 155])
                 for movie in home["featured"]:
@@ -43,7 +48,8 @@ class DesktopUpgradeTests(unittest.TestCase):
                 filtered = service.catalog(genre=["Комедия","Драма"], year_from=1990, year_to=2005, min_rating=7)
                 self.assertTrue(filtered["total"])
                 for movie in filtered["movies"]:
-                    self.assertTrue({"Комедия","Драма"}.issubset(movie.genres.split("|")))
+                    genres = set(movie.genres.split("|")) | set(film_facets(movie))
+                    self.assertTrue({"Комедия", "Драма"}.issubset(genres))
                     self.assertLessEqual(1990,movie.year)
                     self.assertLessEqual(movie.year,2005)
                     self.assertGreaterEqual(movie.rating,7)

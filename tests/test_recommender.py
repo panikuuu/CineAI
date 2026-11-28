@@ -55,6 +55,29 @@ class RecommendationTests(unittest.TestCase):
 
     def test_cold_start(self):
         self.assertEqual([k for k, _ in self.index.rank({}, [], 2)], [1, 2])
+        self.assertIsNone(self.index._latent)
+
+    def test_latent_taste_keeps_signed_evidence_and_leaves_unobserved_films_neutral(self):
+        votes = pd.DataFrame([(user, film, 5) for user in range(8)
+                              for film in ((1, 2) if user < 4 else (3,))],
+                             columns=["userId", "tmdbId", "rating"])
+        index = CatalogIndex(self.movies, votes)
+        index.rank({1: 10, 2: 8, 3: 2}, [], 2, excluded_row=0)
+        self.assertIsNone(index._latent)
+        index.rank({1: 10}, [], 2)
+        self.assertIsNone(index._latent)
+        index.rank({1: 10, 2: 8, 3: 2}, [], 2)
+        model = index.latent_taste()
+        self.assertIs(model, index._latent)
+        anchors = np.array([index.positions[1]])
+        positive = model.score(anchors, np.array([1.]))
+        negative = model.score(anchors, np.array([-1.]))
+        self.assertGreater(positive[index.positions[2]], .1)
+        np.testing.assert_allclose(positive, -negative)
+        self.assertEqual(positive[index.positions[4]], 0.)
+        self.assertEqual(model.strongest_positive(index.positions[2], anchors, np.array([1.])),
+                         index.positions[1])
+        self.assertIsNone(model.strongest_positive(index.positions[2], anchors, np.array([-1.])))
 
     def test_diversity_breaks_near_ties_but_preserves_large_advantages(self):
         self.assertEqual(list(self.index.diversify([0, 1, 2], np.array([.8, .79, .78]), 2)),

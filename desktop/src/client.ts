@@ -6,6 +6,7 @@ export interface Movie {
   original_title: string;
   year: number | null;
   genres: string;
+  facets?: string[];
   director: string;
   cast: string;
   overview: string;
@@ -86,6 +87,14 @@ type Credentials = { username: string; password: string };
 type Selection = { id: number };
 export type FeedbackKind = "seen" | "less";
 export type Affinity = { id: number; fit: number; anchor: string | null };
+export type FilmMetricKey = "depth" | "action" | "tension" | "relationships";
+export type FilmMetric = {
+  score: number | null;
+  confidence: number;
+  uncertainty: number;
+  evidence: { label: string; source: "genre" | "tag" | "plot_tag" | "overview" | "public_review" | "local_review" }[];
+};
+export type FilmMetadata = { id: number; facets: string[]; metrics: Record<FilmMetricKey, FilmMetric> };
 export type DuoMatch = { movie: Movie; reason_a: string; reason_b: string };
 type Swipes = { likes: number[]; dislikes: number[] };
 type Rpc = {
@@ -118,6 +127,7 @@ type Rpc = {
     DuoMatch[],
   ];
   compare_fit: [{ ids: number[] }, Affinity[]];
+  film_metadata: [{ ids: number[] }, FilmMetadata[]];
 };
 
 export function api<K extends keyof Rpc>(

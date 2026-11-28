@@ -40,15 +40,16 @@ class RpcTests(unittest.TestCase):
             self.assertEqual(set(guest["result"]), {"user", "home"})
             self.assertIsNone(guest["result"]["user"]["username"])
             self.assertTrue(guest["result"]["home"]["featured"])
-            self.assertEqual(set(catalog["result"]["movies"][0]), set(MOVIE_FIELDS))
+            self.assertEqual(set(catalog["result"]["movies"][0]), set(MOVIE_FIELDS) | {"facets"})
             self.assertEqual(catalog["result"]["movies"][0]["id"], 27205)
+            self.assertIn("Ограбления", catalog["result"]["movies"][0]["facets"])
             self.assertIsNone(malformed["id"])
             self.assertIn("error", malformed)
             self.assertIn("error", unknown)
             self.assertIn("error", bad)
             self.assertTrue(signup["result"]["needs_onboarding"])
 
-            detail, recent, picked, marked, fav, rated, profile, recs, home, russian, reviews = run_batch([
+            detail, recent, picked, marked, fav, rated, profile, recs, home, russian, reviews, metadata = run_batch([
                 req(6, "detail", id=27205), req(7, "record_view", id=27205),
                 req(8, "onboard", ids=[27205, 13, 550]),
                 req(9, "toggle_watch", id=603), req(10, "toggle_favorite", id=603),
@@ -56,6 +57,7 @@ class RpcTests(unittest.TestCase):
                 req(13, "recommendations", mood="Лёгкое"), req(14, "bootstrap"),
                 req(24, "catalog", genre="Русскоязычное кино"),
                 req(25, "film_reviews", id=157336),
+                req(26, "film_metadata", ids=[27205, 157336]),
             ])
             self.assertEqual(detail["result"]["movie"]["id"], 27205)
             self.assertIsNone(recent["result"])
@@ -70,6 +72,10 @@ class RpcTests(unittest.TestCase):
             self.assertGreaterEqual(russian["result"]["total"], 647)
             self.assertEqual(len(reviews["result"]["external"]), 3)
             self.assertIsNone(reviews["result"]["mine"])
+            first, second = metadata["result"]
+            self.assertEqual([first["id"], second["id"]], [27205, 157336])
+            self.assertIn("Драма", first["facets"])
+            self.assertEqual(set(second["metrics"]), {"depth", "action", "tension", "relationships"})
 
             restored, guest, signed_in, fit, marked_seen, suggestions, undone, duo, tonight = run_batch([
                 req(15, "bootstrap"), req(16, "logout"),

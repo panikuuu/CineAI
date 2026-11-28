@@ -1,0 +1,105 @@
+.film-cover {
+  position: relative;
+  isolation: isolate;
+  min-height: 278px;
+  display: grid;
+  align-items: end;
+  overflow: hidden;
+  border: 1px solid #ffffff18;
+  border-radius: 17px;
+  background: #24201e;
+}
+
+.film-cover::after,
+.film-cover-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.film-cover-scene {
+  object-fit: cover;
+  object-position: center 39%;
+  z-index: -2;
+  animation: film-scene 200ms ease-out both;
+}
+
+@keyframes film-scene { from { opacity: 0.4; } to { opacity: 1; } }
+
+.film-cover::after {
+  content: "";
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #161619dd 6%, #161619b0 47%, #17171a24 100%),
+    linear-gradient(0deg, #151518fa 0%, #15151879 68%, #1515182b 100%);
+}
+
+.film-cover .film-intro {
+  gap: clamp(14px, 2vw, 26px);
+  padding: clamp(15px, 2.5vw, 25px);
+  align-items: end;
+}
+
+.film-cover .film-intro > .poster { box-shadow: 0 8px 26px #0c0c0d81; }
+.film-cover .film-cover-copy { min-width: 0; }
+.film-cover-copy .muted,
+.film-cover-copy .detail-meta,
+.film-cover-copy .detail-rating { color: #d9d1ca; }
+.film-cover-copy .chips.static { margin: 9px 0; }
+.film-cover-copy .detail-rating { margin-top: 9px; }
+.film-cover-copy .film-play { margin-top: 10px; }
+
+.film-facets { margin-top: 18px; }
+.film-facets h3 { font-size: 16px; margin-bottom: 8px; }
+
+.trailer-panel {
+  scroll-margin-block: 66px 14px;
+  margin: 15px 0;
+  padding: 13px 14px;
+  background: #111114;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  outline: none;
+}
+
+.trailer-panel header,
+.trailer-panel > a {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.trailer-panel header { justify-content: space-between; margin-bottom: 7px; }
+.trailer-panel header h3 { font-size: 16px; }
+
+.trailer-video {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  overflow: hidden;
+  background: #000;
+  border-radius: 11px;
+}
+
+.trailer-video iframe { display: block; width: 100%; height: 100%; position: absolute; inset: 0; border: 0; }
+
+.trailer-panel > a {
+  width: fit-content;
+  margin-top: 9px;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: none;
+}
+.trailer-panel > a:hover { text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .film-cover { min-height: 225px; }
+  .film-cover .film-intro { grid-template-columns: minmax(68px, 20vw) minmax(0, 1fr); }
+  .film-cover .actions .button { padding-inline: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .film-cover-scene { animation: none; }
+}

@@ -1,6 +1,6 @@
 {
   "productName": "CineAI",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "identifier": "app.cineai.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -15,7 +15,7 @@
       "backgroundColor": "#111315", "theme": "Dark"
     }],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://image.tmdb.org https://avatars.mds.yandex.net https://images.metahub.space https://film-grab.com https://lumiere-a.akamaihd.net; connect-src 'self' ipc: http://ipc.localhost; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://image.tmdb.org https://avatars.mds.yandex.net https://images.metahub.space https://film-grab.com https://lumiere-a.akamaihd.net https://i.ytimg.com; connect-src 'self' ipc: http://ipc.localhost; font-src 'self' data:; object-src 'none'; frame-src https://www.youtube-nocookie.com https://www.youtube.com; base-uri 'none'",
       "capabilities": ["main"]
     }
   },

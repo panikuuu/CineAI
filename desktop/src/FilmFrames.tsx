@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { artwork, type Movie } from "./client";
+import { trailerStillUrl, type MovieMedia } from "./film-media";
 import galleryData from "../../data/film-gallery.json";
 import "./film-frames.css";
 
@@ -20,14 +21,24 @@ function FrameThumb({ frame, active, choose }: { frame: Frame; active: boolean; 
   );
 }
 
-export default function FilmFrames({ movie }: { movie: Movie }) {
-  const gallery = galleries[movie.id];
+export default function FilmFrames({ movie, media }: { movie: Movie; media?: MovieMedia }) {
+  const fromTrailer = useMemo(() => {
+    const image = trailerStillUrl(media);
+    if (!image || !media?.still) return undefined;
+    const { width, height } = media.still;
+    return {
+      source: `https://www.youtube.com/watch?v=${media.trailer}`,
+      credit: "Трейлер на YouTube",
+      frames: [{ image, thumb: image, caption: "Кадр из трейлера", width, height }],
+    };
+  }, [media]);
+  const gallery = galleries[movie.id] ?? fromTrailer;
   const section = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
   const [requested, setRequested] = useState<string>();
   const [displayed, setDisplayed] = useState<Frame>();
-  const fallbacks = [artwork(movie, "backdrop"), movie.backdrop_url];
+  const fallbacks = [media?.backdrop, artwork(movie, "backdrop"), movie.backdrop_url];
   const fallback = fallbacks.find((url) => url && !failed.includes(url));
   const frames = gallery?.frames.filter((frame) => !failed.includes(frame.image)) ?? [];
   const index = Math.max(0, frames.findIndex((frame) => frame.image === requested));
@@ -85,9 +96,9 @@ export default function FilmFrames({ movie }: { movie: Movie }) {
   const main = displayed?.image || fallback;
   if (!main && !selected) return null;
   return (
-    <section className="film-frames" aria-label="Кадры фильма" ref={section}>
+    <section className="film-frames" aria-label={gallery ? "Кадры фильма" : "Изображение фильма"} ref={section}>
       <header className="film-extra-heading">
-        <h3>Кадры</h3>
+        <h3>{gallery ? "Кадры" : "Изображение фильма"}</h3>
         {gallery && (
           <a href={gallery.source} target="_blank" rel="noreferrer">{gallery.credit} <ArrowUpRight size={13} /></a>
         )}

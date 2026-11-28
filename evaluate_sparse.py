@@ -64,7 +64,7 @@ if __name__ == "__main__":
     index, profiles = split_data(movie_catalog(), read_ratings(), options.partition)
     for method, enabled in (("baseline", False), ("short-history", True)):
         results = measure(lambda profile: [
-            key for key, _ in index.rank(profile, [], 10, short_history=enabled)
+            key for key, _ in index.rank(profile, [], 10, short_history=enabled, learned_taste=False)
         ], profiles)
         for length, (count, (recall, ndcg)) in results.items():
             print(f"{method:13} | {length} ratings | {count:3} viewers | "

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import gzip
 import hashlib
 import json
@@ -18,6 +18,7 @@ import recommender
 from taste import next_movie, swipe_ids
 from reviews import review_adjustments
 from franchises import SERIES, series_cards
+from film_metadata import film_facets
 
 
 MOODS = {
@@ -125,7 +126,7 @@ class Service:
         return [
             (movie, (movie.title.casefold(), (movie.original_title or "").casefold()),
              ((movie.cast or "") + "|" + (movie.director or "")).casefold(),
-             frozenset((movie.genres or "").split("|")) |
+             frozenset((movie.genres or "").split("|")) | frozenset(film_facets(movie)) |
              ({RUSSIAN_SECTION} if movie.id in russian else set()))
             for movie in self._catalogue()
         ]
@@ -141,7 +142,8 @@ class Service:
         for movie, titles, credits, tags in rows:
             if not selected.issubset(tags) or not lower <= (movie.year or 0) <= upper or (movie.rating or 0) < minimum:
                 continue
-            if query and not any(query in title for title in titles) and query not in credits:
+            if (query and not any(query in title for title in titles) and query not in credits
+                    and not any(query == tag.casefold() for tag in tags)):
                 continue
             priority = (0 if query in titles else 1 if any(t.startswith(query) for t in titles)
                         else 2 if any(query in t for t in titles) else 3)
@@ -158,7 +160,11 @@ class Service:
 
     def record_view(self, movie_id):
         if self.user:
-            db.session.merge(RecentView(user_id=self.user.id, movie_id=movie_id, opened=datetime.utcnow()))
+            latest = db.session.query(db.func.max(RecentView.opened)).filter_by(user_id=self.user.id).scalar()
+            opened = datetime.utcnow()
+            if latest is not None and opened <= latest:
+                opened = latest + timedelta(microseconds=1)
+            db.session.merge(RecentView(user_id=self.user.id, movie_id=movie_id, opened=opened))
             db.session.commit()
         else:
             self.guest_history = [movie_id] + [i for i in self.guest_history if i != movie_id][:11]
@@ -183,7 +189,8 @@ class Service:
     def recommendations(self, mood=""):
         allowed = None
         if mood in MOODS:
-            allowed = {movie.id for movie, _, _, genres in self._search_rows() if MOODS[mood] & genres}
+            allowed = {movie.id for movie in self._catalogue()
+                       if MOODS[mood].intersection((movie.genres or "").split("|"))}
         ratings, picks = self.user_ratings, sorted(self._marks("pick"))
         seen, less = self.seen_ids, self.less_ids
         ranked = (recommender.recommend(
@@ -231,8 +238,9 @@ class Service:
         styles = MOODS.get(mood)
         allowed = {
             movie.id
-            for movie, _, _, genres in self._search_rows()
-            if movie.runtime and 0 < movie.runtime <= minutes and (styles is None or styles & genres)
+            for movie in self._catalogue()
+            if movie.runtime and 0 < movie.runtime <= minutes
+            and (styles is None or styles.intersection((movie.genres or "").split("|")))
         }
         ratings, picks = self.user_ratings, self._marks("pick")
         seen, less = self.seen_ids, self.less_ids

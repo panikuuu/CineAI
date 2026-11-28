@@ -1,51 +1,40 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareStory, quizDecision } from "../src/compare-story.ts";
+import { axisDifference, questions, quizDecision } from "../src/compare-story.ts";
 
-const first = {
-  id: 27205,
-  title: "Начало",
-  year: 2010,
-  tags: "dream world|memory|philosophy|virtual reality|heist",
-  genres: "Боевик|Фантастика",
-  director: "Кристофер Нолан",
-};
-const second = {
-  id: 157336,
-  title: "Интерстеллар",
-  year: 2014,
-  tags: "space|space travel|family relationships|time paradox|time manipulation",
-  genres: "Драма|Фантастика",
-  director: "Кристофер Нолан",
-};
+function signal(score, confidence = 0.88, uncertainty = 0.09) {
+  return { score, confidence, uncertainty, evidence: [] };
+}
 
-test("choices point to catalogue evidence, with one option per film", () => {
-  const { questions, axes } = compareStory(first, second);
-  assert.equal(questions.length, 4);
-  assert.deepEqual(questions[0].options, [
-    { filmId: first.id, label: "Память и личность" },
-    { filmId: second.id, label: "Семейные отношения" },
-  ]);
-  const depth = axes.find((axis) => axis.id === "depth");
-  assert.deepEqual(depth.left, ["Неоднозначная реальность", "Философские темы"]);
-  assert.deepEqual(depth.right, ["Нелинейное время"]);
-  for (const question of questions) {
-    assert.deepEqual(question.options.map((option) => option.filmId), [first.id, second.id]);
-  }
+function profile(id, scores, confidence) {
+  return {
+    id,
+    facets: [],
+    metrics: Object.fromEntries(questions.map(({ id: metric }, i) => [metric, signal(scores[i], confidence)])),
+  };
+}
+
+test("unilateral, weak or close evidence does not tilt a scale", () => {
+  assert.equal(axisDifference(signal(0.8), undefined), null);
+  assert.equal(axisDifference(signal(0.12, 0.22), signal(0.8)), null);
+  assert.equal(axisDifference(signal(0.32), signal(0.41, 0.75, 0.23)), 0);
+  assert(axisDifference(signal(0.12), signal(0.8)) > 0);
+  assert(axisDifference(signal(0.8), signal(0.12)) < 0);
 });
 
-test("skips, ties and winners reflect the actual answers", () => {
-  const { questions } = compareStory(first, second);
-  assert.deepEqual(quizDecision(questions, [null, null, null, null]), { winner: undefined, answered: false });
-  assert.deepEqual(quizDecision(questions, [first.id, second.id, null, null]), { winner: undefined, answered: true });
-  const result = quizDecision(questions, [second.id, second.id, null, first.id]);
-  assert.deepEqual(result.winner, [second.id, ["Семейные отношения", "Космос"]]);
+test("a film is scored by closeness to a neutral preference", () => {
+  const first = profile(1, [0.35, 0.7, 0.8, 0.5]);
+  const second = profile(2, [0.75, 0.75, 0.7, 0.55]);
+  assert.equal(quizDecision(first, second, [2, null, null, null]).winner, 2);
+  assert.equal(quizDecision(first, second, [0, null, null, null]).winner, 1);
+  assert.equal(quizDecision(first, second, [null, 2, null, null]).winner, undefined);
+  assert.equal(quizDecision(second, first, [2, null, null, null]).winner, 2);
 });
 
-test("missing or identical catalogue terms leave only a direct preference", () => {
-  const blank = { tags: null, genres: "Драма", director: null, cast: null };
-  const { axes, questions } = compareStory({ ...first, ...blank }, { ...second, ...blank });
-  assert.equal(questions.length, 1);
-  assert.equal(questions[0].id, "title");
-  assert(axes.every((axis) => !axis.left.length && !axis.right.length));
+test("a pair with missing evidence stays undecided even with a strong single profile", () => {
+  const first = profile(1, [0.9, 0.9, 0.9, 0.9]);
+  const weak = profile(2, [0.1, 0.1, 0.1, 0.1], 0.3);
+  assert.deepEqual(quizDecision(first, undefined, [2, 2, 2, 2]), { winner: undefined, compared: 0, reasons: [] });
+  assert.deepEqual(quizDecision(first, weak, [2, 2, 2, 2]), { winner: undefined, compared: 0, reasons: [] });
+  assert.deepEqual(quizDecision(first, weak, [null, null, null, null]), { winner: undefined, compared: 0, reasons: [] });
 });

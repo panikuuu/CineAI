@@ -12,6 +12,8 @@ from scipy.sparse import csr_matrix, vstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from latent_taste import LatentTaste
+
 RATINGS_PATH = Path(__file__).parent / "data" / "ratings.csv.gz"
 INDEX_LOCK = RLock()
 META_FIELDS = ("id", "title", "original_title", "year", "genres", "director", "cast",
@@ -78,6 +80,8 @@ class CatalogIndex:
         self.approvals.data = (self.approvals.data >= 8.).astype(np.float32)
         self.approvals.eliminate_zeros()
         self.approval_totals = np.asarray(self.approvals.sum(axis=0)).ravel()
+        self.approval_prior = np.sqrt((self.approval_totals + .5) / (self.approvals.shape[0] + 1.))
+        self._latent = None
 
     def content_scores(self, ratings, picks, less=()):
         profile = {key: .78 for key in picks if key in self.positions}
@@ -171,6 +175,12 @@ class CatalogIndex:
         fade = min(1., (8 - len(known)) / 3.)
         return fade * np.average(adjusted, axis=1, weights=weights), explanations
 
+    def latent_taste(self):
+        with INDEX_LOCK:
+            if self._latent is None:
+                self._latent = LatentTaste(self.approvals, self.approval_totals)
+            return self._latent
+
     def diversify(self, candidates, scores, limit):
         """Prefer distinct films when personalized scores are nearly tied."""
         shortlist = np.asarray(candidates[:max(40, 4 * limit)], dtype=int)
@@ -188,7 +198,7 @@ class CatalogIndex:
         return selected
 
     def rank(self, ratings, picks, limit, weights=None, live=None, excluded_row=None, allowed=None,
-             seen=(), less=(), review_boost=None, short_history=True):
+             seen=(), less=(), review_boost=None, short_history=True, learned_taste=True):
         weights = DEFAULT_WEIGHTS if weights is None else weights
         content, anchors = self.content_scores(ratings, picks, less)
         cf, supported = self.collaborative_scores(ratings, live, excluded_row)
@@ -209,6 +219,18 @@ class CatalogIndex:
             short, cohort_anchors = self.short_history_scores(ratings, picks, excluded_row)
             if short is not None:
                 blended += short_weight * short
+        latent_bonus = None
+        if learned_taste and excluded_row is None and anchors is not None and weights["CF"]:
+            anchor_ids, strengths = anchors
+            count = len(anchor_ids)
+            weight_scale = min(1., weights["CF"] / DEFAULT_WEIGHTS["CF"])
+            if count < 3 and self.approvals.nnz:
+                blended += weight_scale * (3 - count) * .05 * self.approval_prior
+            if count > 2 and self.approvals.nnz:
+                taste_model = self.latent_taste()
+                strength = weight_scale * min(2., (count - 2) / 9.)
+                latent_bonus = strength * taste_model.score(anchor_ids, strengths)
+                blended += latent_bonus
         blocked = set(ratings) | set(picks) | set(seen) | set(less)
         review_boost = review_boost or {}
         for movie_id, (amount, _) in review_boost.items():
@@ -249,6 +271,11 @@ class CatalogIndex:
                     reason = f"Высоко оценили зрители с близкой к вашей оценкой фильма «{reference.title}»."
                 else:
                     reason = f"Высоко оценили зрители, которым тоже понравился фильм «{reference.title}»."
+            elif latent_bonus is not None and latent_bonus[idx] > .02:
+                reference_pos = taste_model.strongest_positive(idx, anchor_ids, strengths)
+                if reference_pos is not None:
+                    reference = self.movies[reference_pos]
+                    reason = f"По оценкам в MovieLens связан с фильмом «{reference.title}» из вашего профиля."
             adjustment, review_reason = review_boost.get(int(self.ids[idx]), (0., ""))
             if adjustment >= .012 and review_reason:
                 reason += " " + review_reason

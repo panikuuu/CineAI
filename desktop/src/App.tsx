@@ -58,6 +58,8 @@ import Spotlight from "./Spotlight";
 import HomeShelf from "./HomeShelf";
 import { ReviewPanel } from "./FilmExtras";
 import FilmFrames from "./FilmFrames";
+import FilmHeader from "./FilmHeader";
+import { movieMedia } from "./film-media";
 import FranchiseShelf from "./FranchiseShelf";
 import Duo from "./Duo";
 import SwipeOnboarding from "./SwipeOnboarding";
@@ -616,6 +618,7 @@ function FilmDetail({
   compare,
   open,
   person,
+  facet,
   onUpdate,
   login,
 }: {
@@ -627,13 +630,16 @@ function FilmDetail({
   compare: (m: Movie) => void;
   open: (m: Movie) => void;
   person: (q: string) => void;
+  facet: (genre: string) => void;
   onUpdate: (user: UserState) => void;
   login: () => void;
 }) {
   const result = useResource(String(movie.id), () =>
     api("detail", { id: movie.id }),
   );
+  const media = useResource(`media:${movie.id}`, () => movieMedia(movie.id));
   const current = result.data?.movie.id === movie.id ? result.data : undefined;
+  const facets = (movie.facets ?? []).filter((genre) => !parts(movie.genres).includes(genre));
   const names = (raw: string) =>
     parts(raw).map((n) => (
       <button
@@ -647,9 +653,7 @@ function FilmDetail({
   return (
     <Modal title="Карточка фильма" close={close} wide>
       <div className="modal-body">
-        <div className="film-intro">
-          <Poster movie={movie} eager />
-          <div>
+        <FilmHeader movie={movie} media={media.data}>
             <div className="detail-meta">
               {movie.year} <span>·</span> {duration(movie.runtime) || "Кино"}
             </div>
@@ -685,8 +689,7 @@ function FilmDetail({
                 Сравнить
               </button>
             </div>
-          </div>
-        </div>
+        </FilmHeader>
         <div className="user-score">
           <strong>Ваша оценка</strong>
           <div>
@@ -727,7 +730,15 @@ function FilmDetail({
             )}
           </aside>
         </div>
-        <FilmFrames key={movie.id} movie={movie} />
+        {facets.length > 0 && (
+          <section className="film-facets" aria-labelledby="film-facets-title">
+            <h3 id="film-facets-title">Жанры и темы</h3>
+            <div className="chips">
+              {facets.map((genre) => <button type="button" key={genre} onClick={() => facet(genre)}>{genre}</button>)}
+            </div>
+          </section>
+        )}
+        <FilmFrames key={movie.id} movie={movie} media={media.data} />
         <ReviewPanel
           movie={movie}
           user={user}
@@ -1626,6 +1637,7 @@ export default function App() {
           compare={addCompare}
           open={open}
           person={(q) => showSearch(q, clean)}
+          facet={(genre) => showSearch("", { ...clean, genre: [genre] })}
           onUpdate={updateUser}
           login={() => setAccount(true)}
         />

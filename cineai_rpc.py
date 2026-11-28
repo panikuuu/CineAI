@@ -25,9 +25,12 @@ def user_state(service):
 
 
 def encode_model(obj):
+    from film_metadata import film_facets
     from models import Movie
     if isinstance(obj, Movie):
-        return {field: getattr(obj, field) for field in MOVIE_FIELDS}
+        fields = {field: getattr(obj, field) for field in MOVIE_FIELDS}
+        fields["facets"] = film_facets(obj)
+        return fields
     raise TypeError("Unsupported RPC response")
 
 
@@ -49,6 +52,9 @@ def dispatch(service, method, params):
     if method == "compare_fit":
         from compare_fit import compare_fit
         return compare_fit(service, **params)
+    if method == "film_metadata":
+        from film_metadata import film_metadata
+        return film_metadata(**params)
     if method == "duo":
         from duo import suggest
         return suggest(**params)
