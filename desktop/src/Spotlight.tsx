@@ -52,6 +52,12 @@ function readyBackdrop(movie: Movie) {
 
 type Slide = { movie: Movie; index: number; url: string };
 
+function preview(overview: string) {
+  const text = overview.trim();
+  const first = text.match(/^.*?[.!?](?=\s|$)/u)?.[0] ?? text;
+  return first.length > 190 ? `${first.slice(0, 190).replace(/\s+\S*$/u, "")}…` : first;
+}
+
 export default function Spotlight({
   films,
   index,
@@ -162,6 +168,7 @@ export default function Spotlight({
               <span key={item}>{item}</span>
             ))}
         </div>
+        {movie.overview && <p className="spotlight-synopsis">{preview(movie.overview)}</p>}
         <button className="button light" onClick={() => open(movie)}>
           О фильме <ArrowUpRight size={15} />
         </button>

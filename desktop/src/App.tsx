@@ -55,6 +55,7 @@ import "./app.css";
 import Compare from "./Compare";
 import Tonight from "./Tonight";
 import Spotlight from "./Spotlight";
+import HomeShelf from "./HomeShelf";
 import { FilmFrames, ReviewPanel } from "./FilmExtras";
 import FranchiseShelf from "./FranchiseShelf";
 import Duo from "./Duo";
@@ -1409,10 +1410,15 @@ export default function App() {
           <div className="page" key={page}>
             {page === "home" && (
               <>
-                <div className="page-heading">
+                <div className="page-heading home-heading">
                   <div>
                     <h1>Главная</h1>
                   </div>
+                  <button type="button" className="subtle" onClick={() => go("recs")}>
+                    <Compass size={16} />
+                    Рекомендации для вас
+                    <ChevronRight size={15} />
+                  </button>
                 </div>
                 <Spotlight
                   films={home.featured}
@@ -1421,9 +1427,12 @@ export default function App() {
                   open={open}
                 />
                 <Tonight version={version} open={open} />
-                <Section title="Топ по оценкам зрителей">
-                  {cards(home.best)}
-                </Section>
+                <HomeShelf
+                  movies={home.best}
+                  open={selectFilm}
+                  watchIds={user.watch_ids}
+                  save={(movie) => void mutate(movie, "watch")}
+                />
                 {Object.keys(home.collections).length > 0 && (
                   <Section
                     title="По жанрам"

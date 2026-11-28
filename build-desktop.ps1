@@ -17,6 +17,7 @@ try {
     Push-Location desktop
     try {
         Invoke-Checked "npm.cmd" @("ci", "--no-audit", "--no-fund")
+        Invoke-Checked "npm.cmd" @("test")
         Invoke-Checked "npm.cmd" @("run", "tauri", "--", "build", "--config", "src-tauri/release.conf.json")
     } finally {
         Pop-Location

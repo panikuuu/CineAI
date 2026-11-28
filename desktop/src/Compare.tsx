@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Clock3, Compass, Plus, Star } from "lucide-react";
 import { api, type Affinity, type Movie } from "./client";
 import { CompareItem, duration, parts, rating } from "./components";
+import { CompareStory } from "./CompareStory";
 import "./compare.css";
 
 import { moods, moodOptions, type Mood } from "./film-moods";
@@ -337,6 +338,9 @@ export default function Compare({
       </div>
       {result && (
         <>
+          <CompareStory key={pair} movies={[movies[0], movies[1]]} open={open} />
+          <details className="compare-facts">
+            <summary>Время, оценки и совпадение по вкусу</summary>
           <section className="decision-panel" aria-label="Выбор для вечера">
             <BalanceChart
               movies={movies}
@@ -393,6 +397,7 @@ export default function Compare({
               )}
             </div>
           </section>
+          </details>
           {common.length > 0 && (
             <p className="compare-common">Общие жанры: {common.join(", ")}</p>
           )}
