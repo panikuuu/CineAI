@@ -1,0 +1,112 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export interface Movie {
+  id: number;
+  title: string;
+  original_title: string;
+  year: number | null;
+  genres: string;
+  director: string;
+  cast: string;
+  overview: string;
+  tags: string;
+  rating: number;
+  votes: number;
+  runtime: number | null;
+  poster_url: string;
+  backdrop_url: string;
+}
+
+export interface UserState {
+  username: string | null;
+  needs_onboarding: boolean;
+  watch_ids: number[];
+  favorite_ids: number[];
+  ratings: Record<string, number>;
+}
+
+export type Home = {
+  featured: Movie[];
+  best: Movie[];
+  recent: Movie[];
+  collections: Record<string, Movie[]>;
+};
+export type CatalogQuery = {
+  q?: string;
+  genre?: string[];
+  year_from?: string | number;
+  year_to?: string | number;
+  min_rating?: string | number;
+  page?: number;
+};
+export type Catalog = {
+  movies: Movie[];
+  genres: string[];
+  page: number;
+  pages: number;
+  total: number;
+};
+export type Detail = { movie: Movie; similar_movies: Movie[] };
+export type Recommendations = {
+  for_you: [Movie, string][];
+  anchors: [Movie, Movie[]][];
+  moods: string[];
+  best: Movie[];
+};
+export type Profile = {
+  watchlist: Movie[];
+  favorites: Movie[];
+  history: [Movie, number][];
+  stats: { count: number; average: number; genres: string[] };
+};
+
+type Credentials = { username: string; password: string };
+type Selection = { id: number };
+type Rpc = {
+  bootstrap: [undefined, { user: UserState; home: Home }];
+  catalog: [CatalogQuery, Catalog];
+  detail: [Selection, Detail];
+  record_view: [Selection, null];
+  recommendations: [{ mood?: string }, Recommendations];
+  onboarding_movies: [undefined, Movie[]];
+  onboard: [{ ids: number[] }, UserState];
+  login: [Credentials, UserState];
+  register: [Credentials, UserState];
+  logout: [undefined, UserState];
+  rate: [Selection & { score: number }, UserState];
+  toggle_watch: [Selection, UserState];
+  toggle_favorite: [Selection, UserState];
+  profile: [undefined, Profile];
+};
+
+export function api<K extends keyof Rpc>(
+  method: K,
+  ...args: undefined extends Rpc[K][0]
+    ? [params?: Rpc[K][0]]
+    : [params: Rpc[K][0]]
+): Promise<Rpc[K][1]> {
+  return invoke("rpc", { method, params: args[0] ?? {} });
+}
+
+const posters = import.meta.glob("../../data/posters/*.jpg", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+const backdrops = import.meta.glob("../../data/backdrops/*.jpg", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+
+export function artwork(
+  movie: Movie,
+  kind: "poster" | "backdrop" = "poster",
+): string {
+  const fallback = kind === "poster" ? movie.poster_url : movie.backdrop_url;
+  const folder = kind === "poster" ? "posters" : "backdrops";
+  const local = (kind === "poster" ? posters : backdrops)[
+    `../../data/${folder}/${movie.id}.jpg`
+  ];
+  return typeof local === "string" ? local : fallback;
+}

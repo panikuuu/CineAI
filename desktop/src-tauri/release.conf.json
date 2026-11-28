@@ -1,0 +1,3 @@
+{
+  "bundle": { "resources": {"../../dist/CineAI-worker/": "CineAI-worker/"} }
+}

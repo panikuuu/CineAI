@@ -4,9 +4,9 @@
 
 ## Установка
 
-1. Откройте [GitHub Releases](https://github.com/panikuuu/CineAI/releases) и скачайте `CineAI.exe` из последнего релиза.
-2. Запустите файл. При первом открытии CineAI создаст локальную базу. Можно сразу искать фильмы или создать профиль для персональной подборки.
-3. Для обновления закройте CineAI и запустите новый файл под тем же пользователем Windows. Приложение откроет прежнюю базу.
+1. Откройте [GitHub Releases](https://github.com/panikuuu/CineAI/releases) и скачайте установщик `CineAI-Setup.exe` из последнего релиза.
+2. Откройте установщик, затем запустите CineAI из меню «Пуск». При первом открытии CineAI создаст локальную базу. Можно сразу искать фильмы или создать профиль для персональной подборки.
+3. Для обновления закройте CineAI и установите новую версию под тем же пользователем Windows. Приложение откроет прежнюю базу.
 
 Нужен Windows x64. Каталог и рекомендации работают офлайн. Часть оригинальных постеров и кадров встроена. Остальные загружаются по мере просмотра и сохраняются в кеш.
 
@@ -30,12 +30,13 @@
 
 ## Разработка
 
-Из PowerShell в корне проекта, с Python 3.9 x64 и Tcl/Tk:
+Для движка нужен Python 3.9 x64, для настольного интерфейса — Node.js, Rust MSVC, Windows SDK и WebView2. Установку инструментов описывает [руководство Tauri](https://v2.tauri.app/start/prerequisites/#windows).
+
+Из PowerShell в корне проекта:
 
 ```powershell
 py -3.9 -m venv .venv
 .\.venv\Scripts\python -m pip install --only-binary=:all: -r requirements.txt
-.\.venv\Scripts\python main.py
 .\.venv\Scripts\python -m unittest discover -s tests -v
 .\.venv\Scripts\python evaluate.py
 ```
@@ -55,12 +56,23 @@ CineAI совмещает TF-IDF по метаданным, сглаженный
 
 На временном срезе с 29 зрителями Recall@10 и NDCG@10 составили 0,0738 и 0,1499 у гибрида против 0,0329 и 0,1031 у байесовского топа. Проверка использует общие фильмы-кандидаты и только оценки до даты отсечения для построения подборок.
 
+### Настольный интерфейс
+
+Интерфейс написан на React и TypeScript и работает внутри окна Tauri. Rust отправляет запросы по стандартному вводу и выводу локальному Python-процессу. Этот процесс использует существующие SQLite, MovieLens и движок рекомендаций. Контракт запросов описан в `desktop/src/client.ts` и проверяется интеграционным тестом `tests/test_rpc.py`.
+
+Для запуска из исходников после установки Python-зависимостей:
+
+```powershell
+Set-Location desktop
+npm ci
+npm run tauri -- dev
+```
+
 ### Сборка и выпуск
 
 ```powershell
 .\.venv\Scripts\python -m pip install -r requirements-build.txt
-.\build.ps1
-Get-FileHash -Algorithm SHA256 dist/CineAI.exe
+.\build-desktop.ps1
 ```
 
-Сборка записывает `dist/CineAI.exe`. Для каждого выпуска проверьте тесты и запуск EXE, обновите [CHANGELOG.md](CHANGELOG.md), сделайте коммит, поставьте тег и приложите EXE к GitHub Release. Бинарник, локальная база, ключи и кеш исключены из Git.
+Сборка создаёт установщик NSIS в `desktop/src-tauri/target/release/bundle/nsis/`. Для выпуска проверьте тесты и запуск установленного приложения, обновите [CHANGELOG.md](CHANGELOG.md), сделайте коммит и тег, приложите установщик к GitHub Release. Бинарники, локальная база, ключи и кеш исключены из Git.

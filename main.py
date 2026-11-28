@@ -27,7 +27,7 @@ def prepare(storage, progress):
     from dotenv import load_dotenv
 
     executable = Path(sys.executable) if getattr(sys, "frozen", False) else Path(__file__)
-    load_dotenv(executable.parent / ".env")
+    load_dotenv(os.environ.get("CINEAI_ENV", executable.parent / ".env"))
     progress("Открываем каталог", .20)
     from models import Movie, db
     from seed import seed_catalog

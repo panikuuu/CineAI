@@ -15,3 +15,7 @@ dist/
 session
 artwork/
 .pytest_cache/
+
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
