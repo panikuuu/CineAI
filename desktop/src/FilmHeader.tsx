@@ -5,10 +5,11 @@ import { Poster } from "./components";
 import { trailerStillUrl, type MovieMedia } from "./film-media";
 import "./film-detail.css";
 
-export default function FilmHeader({ movie, media, children }: {
+export default function FilmHeader({ movie, media, children, onTrailer }: {
   movie: Movie;
   media?: MovieMedia;
   children: ReactNode;
+  onTrailer?: () => void;
 }) {
   const [playing, setPlaying] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -34,7 +35,10 @@ export default function FilmHeader({ movie, media, children }: {
           <div className="film-cover-copy">
             {children}
             {media && (
-              <button type="button" ref={play} className="button light film-play" aria-expanded={playing} onClick={() => setPlaying((open) => !open)}>
+              <button type="button" ref={play} className="button light film-play" aria-expanded={playing} onClick={() => {
+                if (!playing) onTrailer?.();
+                setPlaying(!playing);
+              }}>
                 {playing ? <X size={17} /> : <Play size={17} fill="currentColor" />}
                 {playing ? "Свернуть трейлер" : "Смотреть трейлер"}
               </button>

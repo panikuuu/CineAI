@@ -5,11 +5,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from film_metadata import film_facets, film_metadata, movie_profile, profile_supplement
-from film_traits import AXES, review_signals
-from main import application
-from models import Movie, Review, User, db
-from routes import Service
+from cineai.film_metadata import film_facets, film_metadata, movie_profile, profile_supplement
+from cineai.film_traits import AXES, review_signals
+from cineai.main import application
+from cineai.models import Movie, Review, User, db
+from cineai.routes import Service
 
 
 def fixture(movie_id=999, *, genres="", tags="", overview=""):
@@ -65,7 +65,7 @@ class FilmProfileTests(unittest.TestCase):
     def test_missing_supplement_still_uses_catalogue_metadata(self):
         profile_supplement.cache_clear()
         try:
-            with patch("film_metadata.gzip.open", side_effect=FileNotFoundError):
+            with patch("cineai.film_metadata.gzip.open", side_effect=FileNotFoundError):
                 movie = fixture(tags="time paradox|space travel")
                 self.assertEqual(film_facets(movie), ["Космос"])
                 self.assertGreater(movie_profile(movie)["metrics"]["depth"]["score"], .5)

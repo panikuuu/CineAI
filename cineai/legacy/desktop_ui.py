@@ -1,14 +1,14 @@
 """Native Windows movie browser. Tk widgets own navigation and input."""
-from pathlib import Path
+from cineai.paths import DATA as ASSETS
 import tkinter as tk
 from tkinter import messagebox
 
-from desktop_art import Artwork, PosterCanvas
-from desktop_shell_hero import Hero
-from desktop_shell_nav import Sidebar
-from desktop_shell_details import show_details
-from desktop_shell_scrollbar import Scrollbar
-from desktop_scroll import SmoothScroll
+from cineai.legacy.desktop_art import Artwork, PosterCanvas
+from cineai.legacy.desktop_shell_hero import Hero
+from cineai.legacy.desktop_shell_nav import Sidebar
+from cineai.legacy.desktop_shell_details import show_details
+from cineai.legacy.desktop_shell_scrollbar import Scrollbar
+from cineai.legacy.desktop_scroll import SmoothScroll
 
 BG = "#171819"
 SURFACE = "#242526"
@@ -18,7 +18,6 @@ MUTED = "#b0b1b0"
 ACCENT = "#e2c5a6"
 INK = "#1d1813"
 FONT = "Segoe UI"
-ASSETS = Path(__file__).resolve().parent / "data"
 
 
 def frame(parent, **options):
@@ -67,8 +66,8 @@ class Desktop:
         self.featured_index = 0
         self.mood = ""
         self.view_user = service.username
-        from desktop_extras import Extras
-        from desktop_search import SearchView
+        from cineai.legacy.desktop_extras import Extras
+        from cineai.legacy.desktop_search import SearchView
         self.extras = Extras(self)
         self.nav = Sidebar(root, self)
         self.nav.pack(side="left", fill="y")

@@ -6,17 +6,17 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 import gzip
 import json
-from pathlib import Path
+from cineai.paths import DATA
 
-from film_traits import (
+from cineai.film_traits import (
     AXES, NEGATION, NORMALIZED_TAG_FACETS, NORMALIZED_TRAIT_TAGS, PHRASES, TRAITS, normalize, review_signals, terms,
 )
-from models import Movie, Review
+from cineai.models import Movie, Review
 
 
 @lru_cache(maxsize=1)
 def profile_supplement():
-    path = Path(__file__).parent / "data" / "film-metadata.json.gz"
+    path = DATA / "film-metadata.json.gz"
     try:
         with gzip.open(path, "rt", encoding="utf-8") as stream:
             return {int(key): value for key, value in json.load(stream).items()}

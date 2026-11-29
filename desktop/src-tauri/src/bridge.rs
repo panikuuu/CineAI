@@ -54,7 +54,7 @@ fn worker_command(resources: &Path) -> Command {
             .map(PathBuf::from)
             .unwrap_or_else(|| repo.join(".venv/Scripts/python.exe"));
         let mut cmd = Command::new(python);
-        cmd.current_dir(&repo).arg("-u").arg(repo.join("cineai_rpc.py"));
+        cmd.current_dir(&repo).args(["-u", "-m", "cineai.rpc"]);
         cmd
     } else {
         let directory = resources.join("CineAI-worker");

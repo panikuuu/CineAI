@@ -3,10 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import application
-from models import Movie, User, db
-from routes import Service
-from seed import seed_catalog
+from cineai.main import application
+from cineai.models import Movie, User, db
+from cineai.routes import Service
+from cineai.seed import seed_catalog
 
 
 class DesktopFlowTests(unittest.TestCase):
@@ -82,7 +82,7 @@ class DesktopFlowTests(unittest.TestCase):
     def test_native_widgets_guest_registration_and_movie_return(self):
         import tkinter as tk
         from unittest.mock import patch
-        from desktop_ui import Desktop
+        from cineai.legacy.desktop_ui import Desktop
 
         root = tk.Tk()
         root.withdraw()
@@ -99,7 +99,7 @@ class DesktopFlowTests(unittest.TestCase):
             found.invoke()
             root.update_idletasks()
 
-        with patch("desktop_art.Artwork.request"):
+        with patch("cineai.legacy.desktop_art.Artwork.request"):
             ui = Desktop(root, self.service)
             ui.nav.manual = True
             ui.nav.render()

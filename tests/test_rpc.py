@@ -7,23 +7,23 @@ import sys
 import tempfile
 import unittest
 
-from cineai_rpc import MOVIE_FIELDS
+from cineai.rpc import MOVIE_FIELDS
 
 
 class RpcTests(unittest.TestCase):
     def test_desktop_protocol_and_session_restore(self):
         with tempfile.TemporaryDirectory() as directory:
             env = dict(os.environ, CINEAI_HOME=directory)
-            worker = Path(__file__).resolve().parents[1] / "cineai_rpc.py"
+            root = Path(__file__).resolve().parents[1]
             command = [os.environ["CINEAI_RPC_BIN"]] if os.environ.get("CINEAI_RPC_BIN") else [
-                sys.executable, str(worker)]
+                sys.executable, "-m", "cineai.rpc"]
 
             def run_batch(requests):
                 lines = [json.dumps(row, ensure_ascii=False) if not isinstance(row, str)
                          else row for row in requests]
                 result = subprocess.run(command,
                                         input="\n".join(lines) + "\n", text=True, encoding="utf-8",
-                                        capture_output=True, timeout=90, check=True, env=env)
+                                        capture_output=True, timeout=90, check=True, env=env, cwd=root)
                 messages = [json.loads(line) for line in result.stdout.splitlines()]
                 self.assertEqual(messages.pop(0), {"event": "ready"})
                 self.assertEqual(len(messages), len(requests))

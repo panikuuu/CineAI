@@ -1,6 +1,6 @@
 """Responsive native navigation rail with outlined icons and accessible buttons."""
 import tkinter as tk
-from desktop_splash import brand_image
+from cineai.legacy.desktop_splash import brand_image
 
 PANEL = "#111213"
 ACTIVE = "#303234"

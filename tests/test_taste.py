@@ -5,11 +5,11 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from main import application
-from models import Movie, db
-from recommender import CatalogIndex
-from routes import Service
-from taste import SWIPE_LIMIT, next_movie, swipe_ids
+from cineai.main import application
+from cineai.models import Movie, db
+from cineai.recommender import CatalogIndex
+from cineai.routes import Service
+from cineai.taste import SWIPE_LIMIT, next_movie, swipe_ids
 
 
 def film(key, genre, story):

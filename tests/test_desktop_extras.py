@@ -2,7 +2,7 @@ import tkinter as tk
 import unittest
 from types import SimpleNamespace
 
-from desktop_extras import Extras, evening_options
+from cineai.legacy.desktop_extras import Extras, evening_options
 
 
 def film(key, runtime, genres="Драма"):

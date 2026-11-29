@@ -2,9 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import prepare
-from models import db
-from reviews import delete_review, film_reviews, related_reviewers, review_adjustments, save_review
+from cineai.main import prepare
+from cineai.models import db
+from cineai.reviews import delete_review, film_reviews, related_reviewers, review_adjustments, save_review
 
 
 class ReviewTests(unittest.TestCase):

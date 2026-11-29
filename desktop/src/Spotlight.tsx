@@ -4,54 +4,51 @@ import {
   ChevronLeft,
   ChevronRight,
   Film,
-  Pause,
-  Play,
   Star,
 } from "lucide-react";
 import { artwork, type Movie } from "./client";
-import { duration, parts, rating } from "./components";
+import { duration, parts, Poster, rating } from "./components";
+import { movieMedia, trailerStillUrl } from "./film-media";
+import galleries from "../../data/film-gallery.json";
 import "./spotlight.css";
 
 const slides = new Map<number, Promise<string> | string>();
+const galleryByFilm: Record<string, { frames: { image: string; width: number; height: number }[] }> = galleries;
+
 function readyBackdrop(movie: Movie) {
   const cached = slides.get(movie.id);
-  if (cached) return Promise.resolve(cached);
-  const urls = [
-    ...new Set(
-      [artwork(movie, "backdrop"), movie.backdrop_url].filter(Boolean),
-    ),
-  ];
-  const request = new Promise<string>((resolve) => {
-    const image = new Image();
-    let candidate = 0;
-    const timeout = window.setTimeout(() => resolve(""), 5000);
-    image.onload = () => {
-      window.clearTimeout(timeout);
-      resolve(image.src);
-    };
-    image.onerror = () => {
-      candidate++;
-      if (candidate < urls.length) image.src = urls[candidate];
-      else {
-        window.clearTimeout(timeout);
-        resolve("");
-      }
-    };
-    if (urls.length) image.src = urls[0];
-    else {
-      window.clearTimeout(timeout);
-      resolve("");
+  if (cached !== undefined) return Promise.resolve(cached);
+  const request = (async () => {
+    const media = await movieMedia(movie.id).catch(() => undefined);
+    const frames = galleryByFilm[movie.id]?.frames ?? [];
+    const gallery = (movie.id === 13 ? frames[1] : frames.find((frame) => frame.width >= 1600))?.image;
+    const original = movie.backdrop_url?.replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, "$1original/");
+    const urls = new Set([movie.id === 157336 ? artwork(movie, "backdrop") : undefined,
+      gallery, media?.backdrop, trailerStillUrl(media), original,
+      ...frames.filter((frame) => frame.width >= 1280).map((frame) => frame.image)]);
+    for (const url of urls) {
+      if (!url) continue;
+      const image = new Image();
+      image.src = url;
+      const valid = await new Promise<boolean>((resolve) => {
+        const timer = window.setTimeout(() => resolve(false), 2400);
+        image.decode().then(() => resolve(image.naturalWidth >= 1280 && image.naturalHeight >= 500),
+          () => resolve(false)).finally(() => window.clearTimeout(timer));
+      });
+      if (valid) return url;
     }
-  }).then((url) => {
+    return "";
+  })().then((url) => {
     if (url) slides.set(movie.id, url);
-    else slides.delete(movie.id);
+    else slides.set(movie.id, "");
     return url;
   });
   slides.set(movie.id, request);
+  if (slides.size > 24) slides.delete(slides.keys().next().value!);
   return request;
 }
 
-type Backdrop = { movieId: number; url: string };
+type Scene = { movie: Movie; url: string };
 
 function preview(overview: string) {
   const text = overview.trim();
@@ -70,16 +67,15 @@ export default function Spotlight({
   change: (index: number) => void;
   open: (movie: Movie) => void;
 }) {
-  const [current, setCurrent] = useState<Backdrop>();
-  const [previous, setPrevious] = useState<Backdrop>();
-  const [playing, setPlaying] = useState(
-    () => !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
+  const [current, setCurrent] = useState<Scene>();
+  const [previous, setPrevious] = useState<Scene>();
   const [active, setActive] = useState(!document.hidden);
   const [visible, setVisible] = useState(true);
   const root = useRef<HTMLElement>(null);
-  const movie = films[index];
-  const paused = !playing || !active || !visible;
+  const requested = films[index] ?? films[0];
+  const movie = current && films.some((film) => film.id === current.movie.id) ? current.movie : requested;
+  const shownIndex = films.findIndex((film) => film.id === movie?.id);
+  const paused = !active || !visible;
   const move = (step: number) =>
     change((index + step + films.length) % films.length);
 
@@ -97,40 +93,45 @@ export default function Spotlight({
     };
   }, []);
   useEffect(() => {
-    if (!movie) return;
+    if (!requested) return;
     let mounted = true;
-    readyBackdrop(movie).then((url) => {
-      if (mounted) setCurrent({ movieId: movie.id, url });
+    const commit = (url: string) => {
+      if (mounted) setCurrent((scene) => scene?.movie.id === requested.id && !url ? scene : { movie: requested, url });
+    };
+    const timer = window.setTimeout(() => commit(""), 1100);
+    readyBackdrop(requested).then((url) => {
+      window.clearTimeout(timer);
+      commit(url);
     });
     return () => {
       mounted = false;
+      window.clearTimeout(timer);
     };
-  }, [movie]);
+  }, [requested]);
   useEffect(() => {
-    if (!movie || films.length < 2) return;
+    if (!requested || films.length < 2) return;
     const next = films[(index + 1) % films.length];
     const prior = films[(index + films.length - 1) % films.length];
     void readyBackdrop(next);
     if (prior !== next) void readyBackdrop(prior);
-  }, [films, index, movie]);
+  }, [films, index, requested]);
   useEffect(() => {
-    if (!current?.url) return;
-    const timer = window.setTimeout(() => setPrevious(current), 530);
+    if (!current) return;
+    const timer = window.setTimeout(() => setPrevious(current), 520);
     return () => {
       window.clearTimeout(timer);
     };
   }, [current]);
   if (!movie) return null;
-  const cached = slides.get(movie.id);
-  const backdrop = typeof cached === "string" ? cached : "";
+  const backdrop = current?.movie.id === movie.id ? current.url : "";
   return (
     <section
       ref={root}
       className="hero spotlight"
       aria-label="Фильм дня"
     >
-      {backdrop && previous?.url && previous.movieId !== movie.id && (
-        <img className="spotlight-previous" alt="" src={previous.url} />
+      {previous?.url && previous.movie.id !== movie.id && (
+        <img className={`spotlight-previous${backdrop ? "" : " leaving"}`} alt="" src={previous.url} />
       )}
       {backdrop && (
         <img
@@ -140,31 +141,32 @@ export default function Spotlight({
           alt=""
         />
       )}
+      {!backdrop && <div className="spotlight-poster" key={`poster-${movie.id}`}><Poster movie={movie} eager /></div>}
       <div className="spotlight-shade" />
-      <div className="hero-copy spotlight-copy" key={`description-${movie.id}`}>
-        <div className="hero-label">
-          <Film size={15} />
-          Фильм дня
+      <div className="hero-copy spotlight-copy">
+        <div className="spotlight-description" key={movie.id}>
+          <div className="hero-label">
+            <Film size={15} />
+            {shownIndex === 0 ? "Фильм дня" : "Ещё на вечер"}
+          </div>
+          <h2>{movie.title}</h2>
+          <div className="spotlight-meta">
+            {movie.rating > 0 && (
+              <span>
+                <Star size={14} fill="currentColor" />
+                {rating(movie.rating)}
+              </span>
+            )}
+            {[
+              movie.year,
+              parts(movie.genres).slice(0, 2).join(", "),
+              duration(movie.runtime),
+            ]
+              .filter(Boolean)
+              .map((item) => <span key={item}>{item}</span>)}
+          </div>
+          {movie.overview && <p className="spotlight-synopsis">{preview(movie.overview)}</p>}
         </div>
-        <h2>{movie.title}</h2>
-        <div className="spotlight-meta">
-          {movie.rating > 0 && (
-            <span>
-              <Star size={14} fill="currentColor" />
-              {rating(movie.rating)}
-            </span>
-          )}
-          {[
-            movie.year,
-            parts(movie.genres).slice(0, 2).join(", "),
-            duration(movie.runtime),
-          ]
-            .filter(Boolean)
-            .map((item) => (
-              <span key={item}>{item}</span>
-            ))}
-        </div>
-        {movie.overview && <p className="spotlight-synopsis">{preview(movie.overview)}</p>}
         <button className="button light" onClick={() => open(movie)}>
           О фильме <ArrowUpRight size={15} />
         </button>
@@ -178,10 +180,10 @@ export default function Spotlight({
                 className="spotlight-lane"
                 type="button"
                 aria-label={film.title}
-                aria-current={i === index ? "true" : undefined}
+                aria-current={i === shownIndex ? "true" : undefined}
                 onClick={() => change(i)}
               >
-                {i === index && (
+                {i === shownIndex && (
                   <span
                     className="spotlight-progress"
                     data-paused={paused}
@@ -198,17 +200,6 @@ export default function Spotlight({
               onClick={() => move(-1)}
             >
               <ChevronLeft />
-            </button>
-            <button
-              className="icon-button"
-              aria-label={
-                playing
-                  ? "Поставить автолистание на паузу"
-                  : "Включить автолистание"
-              }
-              onClick={() => setPlaying((v) => !v)}
-            >
-              {playing ? <Pause size={15} /> : <Play size={15} />}
             </button>
             <button
               className="icon-button"

@@ -2,9 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from duo import suggest
-from main import prepare
-from models import db
+from cineai.duo import suggest
+from cineai.main import prepare
+from cineai.models import db
 
 
 class DuoTests(unittest.TestCase):

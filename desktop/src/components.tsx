@@ -5,6 +5,7 @@ import {
   Check,
   Eye,
   ThumbsDown,
+  ThumbsUp,
   ChevronRight,
   Film,
   Heart,
@@ -169,6 +170,9 @@ export function MovieCard({
             aria-label={`Меньше такого: ${movie.title}`}
           >
             <ThumbsDown size={14} /> Меньше такого
+          </button>
+          <button type="button" onClick={() => feedback("more")} aria-label={`Больше такого: ${movie.title}`}>
+            <ThumbsUp size={14} /> Больше такого
           </button>
         </div>
       )}

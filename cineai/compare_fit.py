@@ -1,7 +1,7 @@
 """Explain how two films relate to a viewer's local taste profile."""
 from sklearn.metrics.pairwise import cosine_similarity
 
-from recommender import get_index
+from cineai.recommender import get_index
 
 
 def compare_fit(service, ids):

@@ -1,14 +1,14 @@
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from film_metadata import film_facets
-from main import application
-from models import RecentView, db
-from routes import Service
-from seed import seed_catalog
+from cineai.film_metadata import film_facets
+from cineai.main import application
+from cineai.models import DiscoverySignal, RecentView, db
+from cineai.routes import Service, widescreen_movies
+from cineai.seed import seed_catalog
 
 
 class DesktopUpgradeTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class DesktopUpgradeTests(unittest.TestCase):
             with application(storage).app_context():
                 # Create exactly the tables an installation from the previous version had.
                 db.metadata.create_all(db.engine, tables=[table for table in db.metadata.sorted_tables
-                                                         if table is not RecentView.__table__])
+                                                         if table not in (RecentView.__table__, DiscoverySignal.__table__)])
                 seed_catalog()
                 old = Service(storage)
                 old.register("Старый профиль", "люблю-кино")
@@ -31,15 +31,21 @@ class DesktopUpgradeTests(unittest.TestCase):
                 self.assertEqual(service.username, "Старый профиль")
                 self.assertEqual(service.watch_ids, {603})
                 self.assertEqual(service.user_ratings, {862: 8})
-                with patch("routes.datetime") as clock:
+                with patch("cineai.routes.datetime") as clock:
                     clock.utcnow.return_value = datetime(2026, 1, 1)
                     service.record_view(603)
                     service.record_view(155)
                     service.record_view(603)
                 home = service.home()
                 self.assertEqual([m.id for m in home["recent"]], [603, 155])
-                for movie in home["featured"]:
-                    self.assertTrue((Path(__file__).resolve().parents[1]/"data"/"backdrops"/f"{movie.id}.jpg").is_file())
+                self.assertEqual(len(home["featured"]), 6)
+                self.assertTrue(all(movie.id in widescreen_movies() for movie in home["featured"]))
+                with patch("cineai.routes.date") as calendar:
+                    calendar.today.return_value = date(2026, 11, 28)
+                    first = service.home()["featured"][0].id
+                    self.assertEqual(service.home()["featured"][0].id, first)
+                    calendar.today.return_value = date(2026, 11, 29)
+                    self.assertNotEqual(service.home()["featured"][0].id, first)
                 films = service.recommendations("Лёгкое")["for_you"]
                 self.assertTrue(films)
                 for movie, reason in films:

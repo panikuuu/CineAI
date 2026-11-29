@@ -6,7 +6,7 @@ import json
 import logging
 import sys
 
-from main import prepare, storage_path
+from cineai.main import prepare, storage_path
 
 MOVIE_FIELDS = ("id", "title", "original_title", "year", "genres", "director", "cast",
                "overview", "tags", "rating", "votes", "runtime", "poster_url", "backdrop_url")
@@ -25,8 +25,8 @@ def user_state(service):
 
 
 def encode_model(obj):
-    from film_metadata import film_facets
-    from models import Movie
+    from cineai.film_metadata import film_facets
+    from cineai.models import Movie
     if isinstance(obj, Movie):
         fields = {field: getattr(obj, field) for field in MOVIE_FIELDS}
         fields["facets"] = film_facets(obj)
@@ -40,23 +40,30 @@ def dispatch(service, method, params):
         return {"user": user_state(service), "home": service.home()}
     if method == "record_view":
         movie_id = params["id"]
-        from models import Movie, db
+        from cineai.models import Movie, db
         if not db.session.get(Movie, movie_id):
             raise ValueError("Фильм не найден.")
         return service.record_view(movie_id)
+    if method == "record_interest":
+        return service.record_interest(**params)
+    if method == "evening_query":
+        from cineai.evening_query import choose
+        from cineai.routes import russian_catalogue_ids
+        films, interpreted = choose(service, params["query"], russian_catalogue_ids())
+        return {"films": films, "interpreted": interpreted}
     if method in {"film_reviews", "save_review", "delete_review"}:
-        from reviews import delete_review, film_reviews, save_review
+        from cineai.reviews import delete_review, film_reviews, save_review
         handlers = {"film_reviews": film_reviews, "save_review": save_review, "delete_review": delete_review}
         result = handlers[method](service, **params)
         return result if method == "film_reviews" else {"reviews": result, "user": user_state(service)}
     if method == "compare_fit":
-        from compare_fit import compare_fit
+        from cineai.compare_fit import compare_fit
         return compare_fit(service, **params)
     if method == "film_metadata":
-        from film_metadata import film_metadata
+        from cineai.film_metadata import film_metadata
         return film_metadata(**params)
     if method == "duo":
-        from duo import suggest
+        from cineai.duo import suggest
         return suggest(**params)
     if method in {"catalog", "detail", "recommendations", "onboarding_movies", "onboarding_next", "profile", "tonight"}:
         return getattr(service, method)(**params)
@@ -75,7 +82,7 @@ def write_message(stream, message):
 
 
 def serve(service, incoming, outgoing):
-    from models import db
+    from cineai.models import db
     write_message(outgoing, {"event": "ready"})
     for line in incoming:
         request_id = None
@@ -110,13 +117,13 @@ def main():
     logging.basicConfig(filename=storage / "cineai.log", level=logging.WARNING, encoding="utf-8")
     app, service = prepare(storage, lambda *_: None)
     with app.app_context():
-        from models import db
+        from cineai.models import db
         # prepare warms the model in its own DB context. Re-attach a restored
         # user so that first-login onboarding updates persist across restarts.
         if service.user is not None:
             service.user = db.session.merge(service.user)
         if args.update_catalog is not None:
-            from seed import refresh_tmdb
+            from cineai.seed import refresh_tmdb
             refresh_tmdb(args.update_catalog)
             return
         serve(service, sys.stdin.buffer, sys.stdout.buffer)

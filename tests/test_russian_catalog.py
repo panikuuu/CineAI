@@ -7,10 +7,10 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from main import application
-from models import Mark, Movie, Rating, User, db
-from routes import Service
-from seed import DATA, seed_catalog
+from cineai.main import application
+from cineai.models import Mark, Movie, Rating, User, db
+from cineai.routes import Service
+from cineai.seed import DATA, seed_catalog
 
 
 class RussianCatalogTests(unittest.TestCase):

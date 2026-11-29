@@ -1,6 +1,6 @@
 """Collapse recommendation candidates by curated TMDB film-series membership."""
 
-from recommender import movie_lookup
+from cineai.recommender import movie_lookup
 
 
 # IDs are listed in theatrical release order. Distinguish different adaptations,
@@ -8,7 +8,7 @@ from recommender import movie_lookup
 SERIES = {
     "wizarding-world": (
         "Гарри Поттер",
-        (671, 672, 673, 674, 675, 767, 12444, 12445, 259316),
+        (671, 672, 673, 674, 675, 767, 12444, 12445, 259316, 338952, 338953),
     ),
     "middle-earth": (
         "Властелин колец и Хоббит",
@@ -16,8 +16,10 @@ SERIES = {
     ),
     "star-wars": (
         "Звёздные войны",
-        (11, 1891, 1892, 1893, 1894, 1895, 12180, 140607, 330459, 181808, 348350),
+        (11, 1891, 1892, 1893, 1894, 1895, 12180, 140607, 330459, 181808, 348350, 181812),
     ),
+    "star-trek-classic": ("Звёздный путь", (152, 154, 157, 168, 172, 174, 193, 199, 200, 201)),
+    "star-trek-kelvin": ("Стартрек: Новая хронология", (13475, 54138, 188927)),
     "indiana-jones": ("Индиана Джонс", (85, 87, 89, 217)),
     "matrix": ("Матрица", (603, 604, 605)),
     "john-wick": ("Джон Уик", (245891, 324552)),
@@ -54,6 +56,25 @@ SERIES = {
     "monsters-inc": ("Корпорация монстров", (585, 62211)),
 }
 SERIES_BY_FILM = {film_id: key for key, (_, ids) in SERIES.items() for film_id in ids}
+STORY_ORDER = {
+    "wizarding-world": (259316, 338952, 338953, 671, 672, 673, 674, 675, 767, 12444, 12445),
+    "middle-earth": (49051, 57158, 122917, 120, 121, 122),
+    "star-wars": (1893, 1894, 1895, 12180, 348350, 330459, 11, 1891, 1892, 140607, 181808, 181812),
+}
+
+
+def series_timeline(movie_id):
+    key = SERIES_BY_FILM.get(movie_id)
+    if not key:
+        return None
+    title, ids = SERIES[key]
+    movies = movie_lookup(ids)
+    if len(movies) < 2:
+        return None
+    release = sorted((movies[i] for i in ids if i in movies), key=lambda movie: movie.year or 9999)
+    story = [i for i in STORY_ORDER.get(key, ()) if i in movies]
+    return {"title": title, "films": release,
+            "story_order": story if story and story != [movie.id for movie in release] else []}
 
 
 def series_cards(ranked, *, limit=12, allowed=None, excluded=()):

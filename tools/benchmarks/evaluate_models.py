@@ -12,8 +12,8 @@ import time
 
 import numpy as np
 
-from evaluate_sparse import measure, movie_catalog
-from recommender import CatalogIndex, bayesian, read_ratings
+from tools.benchmarks.evaluate_sparse import measure, movie_catalog
+from cineai.recommender import CatalogIndex, bayesian, read_ratings
 
 
 def split_profiles(movies, votes, partition, temporal):

@@ -2,8 +2,8 @@
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 
-from models import Movie
-from recommender import get_index, movie_lookup, parts
+from cineai.models import Movie
+from cineai.recommender import get_index, movie_lookup, parts
 
 
 def selected_ids(values, valid_ids):

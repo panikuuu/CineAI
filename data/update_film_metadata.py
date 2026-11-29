@@ -15,7 +15,7 @@ from time import sleep
 
 import requests
 
-from film_traits import review_signals, WIKIDATA_GENRES
+from cineai.film_traits import review_signals, WIKIDATA_GENRES
 
 
 DATA = Path(__file__).resolve().parent

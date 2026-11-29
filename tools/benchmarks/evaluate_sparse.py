@@ -4,16 +4,16 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
-from pathlib import Path
+from cineai.paths import DATA
 from types import SimpleNamespace
 
 import numpy as np
 
-from recommender import CatalogIndex, bayesian, read_ratings
+from cineai.recommender import CatalogIndex, bayesian, read_ratings
 
 
 def movie_catalog():
-    path = Path(__file__).with_name("data") / "catalog.json.gz"
+    path = DATA / "catalog.json.gz"
     with gzip.open(path, "rt", encoding="utf-8") as stream:
         return [SimpleNamespace(**record) for record in json.load(stream)]
 

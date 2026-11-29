@@ -5,19 +5,19 @@ from collections import defaultdict
 from datetime import datetime
 import json
 from functools import lru_cache
-from pathlib import Path
+from cineai.paths import DATA
 
 import numpy as np
 from sqlalchemy import and_
 from sqlalchemy.dialects.sqlite import insert
 
-from models import Movie, Rating, Review, User, db
-from recommender import get_index
+from cineai.models import Movie, Rating, Review, User, db
+from cineai.recommender import get_index
 
 
 @lru_cache(maxsize=1)
 def public_reviews():
-    with (Path(__file__).parent / "data" / "review-headlines.json").open(encoding="utf-8") as source:
+    with (DATA / "review-headlines.json").open(encoding="utf-8") as source:
         return json.load(source)
 
 

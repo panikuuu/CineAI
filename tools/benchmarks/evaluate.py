@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 
 import numpy as np
 
-from recommender import CatalogIndex, bayesian, read_ratings
+from cineai.recommender import CatalogIndex, bayesian, read_ratings
+from cineai.paths import DATA
 
 
 def evaluate(movies, ratings, fraction=.8):
@@ -50,7 +51,6 @@ def evaluate(movies, ratings, fraction=.8):
 if __name__ == "__main__":
     import gzip
     import json
-    from pathlib import Path
     from types import SimpleNamespace
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -58,6 +58,6 @@ if __name__ == "__main__":
     options = parser.parse_args()
     if not 0 < options.train_fraction < 1:
         parser.error("--train-fraction must be strictly between zero and one")
-    with gzip.open(Path(__file__).parent / "data" / "catalog.json.gz", "rt", encoding="utf8") as stream:
+    with gzip.open(DATA / "catalog.json.gz", "rt", encoding="utf8") as stream:
         catalog = [SimpleNamespace(**row) for row in json.load(stream)]
     evaluate(catalog, read_ratings(), options.train_fraction)

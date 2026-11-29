@@ -49,7 +49,8 @@ export type Catalog = {
   pages: number;
   total: number;
 };
-export type Detail = { movie: Movie; similar_movies: Movie[] };
+export type Franchise = { title: string; films: Movie[]; story_order: number[] };
+export type Detail = { movie: Movie; similar_movies: Movie[]; franchise: Franchise | null; next_to_watch: SeriesEntry[] };
 export type Recommendations = {
   for_you: [Movie, string][];
   anchors: [Movie, Movie[]][];
@@ -57,6 +58,7 @@ export type Recommendations = {
   anchor_series: [Movie, SeriesEntry[]][];
   moods: string[];
   best: Movie[];
+  discovery: SeriesEntry[];
 };
 export type FilmReviews = {
   mine: LocalReview | null;
@@ -85,7 +87,7 @@ export type Profile = {
 
 type Credentials = { username: string; password: string };
 type Selection = { id: number };
-export type FeedbackKind = "seen" | "less";
+export type FeedbackKind = "seen" | "less" | "more";
 export type Affinity = { id: number; fit: number; anchor: string | null };
 export type FilmMetricKey = "depth" | "action" | "tension" | "relationships";
 export type FilmMetric = {
@@ -102,6 +104,7 @@ type Rpc = {
   catalog: [CatalogQuery, Catalog];
   detail: [Selection, Detail];
   record_view: [Selection, null];
+  record_interest: [{ kind: "trailer"; value: number } | { kind: "search"; value: string }, null];
   recommendations: [{ mood?: string }, Recommendations];
   onboarding_movies: [undefined, Movie[]];
   onboard: [{ ids: number[] }, UserState];
@@ -112,6 +115,7 @@ type Rpc = {
   toggle_watch: [Selection, UserState];
   toggle_favorite: [Selection, UserState];
   tonight: [{ mood: string; minutes: number }, [Movie, string][]];
+  evening_query: [{ query: string }, { films: [Movie, string][]; interpreted: string }];
   film_reviews: [Selection, FilmReviews];
   save_review: [
     Selection & { body: string; score: number; spoiler: boolean },

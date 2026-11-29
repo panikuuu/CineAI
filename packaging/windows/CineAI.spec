@@ -1,11 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
+from pathlib import Path
 
-
+root = Path(SPECPATH).resolve().parents[1]
 a = Analysis(
-    ['main.py'],
-    pathex=[],
+    [str(Path(SPECPATH) / 'legacy.py')],
+    pathex=[str(root)],
     binaries=[],
-    datas=[('assets', 'assets'), ('data', 'data')],
+    datas=[(str(root / 'assets'), 'assets'), (str(root / 'data'), 'data')],
     hiddenimports=['sklearn.utils._weight_vector'],
     hookspath=[],
     hooksconfig={},
@@ -15,7 +16,7 @@ a = Analysis(
     optimize=0,
 )
 pyz = PYZ(a.pure)
-splash = Splash("assets/boot-splash.png", a.binaries, a.datas)
+splash = Splash(str(root / "assets/boot-splash.png"), a.binaries, a.datas)
 
 exe = EXE(
     pyz,
@@ -38,5 +39,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['assets/cineai.ico'],
+    icon=[str(root / 'assets/cineai.ico')],
 )

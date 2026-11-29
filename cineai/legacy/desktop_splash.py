@@ -1,12 +1,11 @@
 """Show the native launch window before importing the database or ML stack."""
-from pathlib import Path
+from cineai.paths import ASSETS
 from queue import Empty, Queue
 from threading import Thread
 from time import monotonic
 import tkinter as tk
 
 
-ASSETS = Path(__file__).resolve().parent / "assets"
 
 
 def brand_image(root, factor=16):

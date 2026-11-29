@@ -13,9 +13,9 @@ from dotenv import load_dotenv
 from sqlalchemy import text
 from sqlalchemy.dialects.sqlite import insert
 
-from models import Movie, db
+from cineai.models import Movie, db
 
-DATA = Path(__file__).resolve().parent / "data"
+from cineai.paths import DATA
 IMAGE_BASE = "https://image.tmdb.org/t/p/"
 
 
@@ -100,7 +100,7 @@ def refresh_tmdb(pages=1):
 
 
 if __name__ == "__main__":
-    from main import application, storage_path
+    from cineai.main import application, storage_path
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tmdb-pages", type=int, help="Обновить указанное число страниц из TMDB")

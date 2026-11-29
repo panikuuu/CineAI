@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import sys
 
+from cineai.paths import ROOT
+
 
 def storage_path():
     default = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "CineAI"
@@ -15,7 +17,7 @@ def storage_path():
 
 def application(storage):
     from flask import Flask
-    from models import db
+    from cineai.models import db
 
     app = Flask("cineai", static_folder=None, instance_path=str(storage))
     app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + (storage / "movies.db").as_posix()
@@ -26,19 +28,19 @@ def application(storage):
 def prepare(storage, progress):
     from dotenv import load_dotenv
 
-    executable = Path(sys.executable) if getattr(sys, "frozen", False) else Path(__file__)
-    load_dotenv(os.environ.get("CINEAI_ENV", executable.parent / ".env"))
+    config_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else ROOT
+    load_dotenv(os.environ.get("CINEAI_ENV", config_dir / ".env"))
     progress("Открываем каталог", .20)
-    from models import db
-    from seed import seed_catalog
+    from cineai.models import db
+    from cineai.seed import seed_catalog
 
     app = application(storage)
     with app.app_context():
         db.create_all()
         seed_catalog()
         progress("Готовим рекомендации", .58)
-        from recommender import get_index
-        from routes import Service
+        from cineai.recommender import get_index
+        from cineai.routes import Service
 
         get_index()
         service = Service(storage)
@@ -58,7 +60,7 @@ def main():
         if "--update-catalog" in sys.argv:
             import argparse
             from tkinter import messagebox
-            from seed import refresh_tmdb
+            from cineai.seed import refresh_tmdb
 
             parser = argparse.ArgumentParser()
             parser.add_argument("--update-catalog", type=int, required=True, metavar="PAGES")
@@ -71,13 +73,13 @@ def main():
             messagebox.showinfo("CineAI", "Каталог обновлён.")
             return
 
-        from desktop_splash import launch
+        from cineai.legacy.desktop_splash import launch
 
         with ExitStack() as contexts:
             def open_desktop(root, prepared):
                 app, service = prepared
                 contexts.enter_context(app.app_context())
-                from desktop_ui import Desktop
+                from cineai.legacy.desktop_ui import Desktop
                 Desktop(root, service)
 
             launch(lambda progress: prepare(storage, progress), open_desktop)

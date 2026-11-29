@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
 from threading import RLock
 
 import numpy as np
@@ -12,9 +11,10 @@ from scipy.sparse import csr_matrix, vstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-from latent_taste import LatentTaste
+from cineai.latent_taste import LatentTaste
+from cineai.paths import DATA
 
-RATINGS_PATH = Path(__file__).parent / "data" / "ratings.csv.gz"
+RATINGS_PATH = DATA / "ratings.csv.gz"
 INDEX_LOCK = RLock()
 META_FIELDS = ("id", "title", "original_title", "year", "genres", "director", "cast",
                "overview", "tags", "rating", "votes")
@@ -83,8 +83,9 @@ class CatalogIndex:
         self.approval_prior = np.sqrt((self.approval_totals + .5) / (self.approvals.shape[0] + 1.))
         self._latent = None
 
-    def content_scores(self, ratings, picks, less=()):
-        profile = {key: .78 for key in picks if key in self.positions}
+    def content_scores(self, ratings, picks, less=(), interests=None):
+        profile = {key: value for key, value in (interests or {}).items() if key in self.positions}
+        profile.update({key: .78 for key in picks if key in self.positions})
         profile.update({key: (value - 5.5) / 4.5 for key, value in ratings.items()
                         if key in self.positions})
         for key in less:
@@ -198,9 +199,9 @@ class CatalogIndex:
         return selected
 
     def rank(self, ratings, picks, limit, weights=None, live=None, excluded_row=None, allowed=None,
-             seen=(), less=(), review_boost=None, short_history=True, learned_taste=True):
+             seen=(), less=(), review_boost=None, short_history=True, learned_taste=True, interests=None):
         weights = DEFAULT_WEIGHTS if weights is None else weights
-        content, anchors = self.content_scores(ratings, picks, less)
+        content, anchors = self.content_scores(ratings, picks, less, interests)
         cf, supported = self.collaborative_scores(ratings, live, excluded_row)
         wc = weights["CONTENT"] if content is not None else 0.
         wf = weights["CF"] * len(ratings) / (len(ratings) + 5.)
@@ -222,9 +223,11 @@ class CatalogIndex:
         latent_bonus = None
         if learned_taste and excluded_row is None and anchors is not None and weights["CF"]:
             anchor_ids, strengths = anchors
-            count = len(anchor_ids)
+            strong = set(ratings) | set(picks) | set(less)
+            strong.update(key for key, value in (interests or {}).items() if value >= .4)
+            count = sum(key in self.positions for key in strong)
             weight_scale = min(1., weights["CF"] / DEFAULT_WEIGHTS["CF"])
-            if count < 3 and self.approvals.nnz:
+            if 0 < count < 3 and self.approvals.nnz:
                 blended += weight_scale * (3 - count) * .05 * self.approval_prior
             if count > 2 and self.approvals.nnz:
                 taste_model = self.latent_taste()
@@ -291,7 +294,7 @@ def clear_cache():
 
 def get_index():
     from flask import current_app
-    from models import Movie, db
+    from cineai.models import Movie, db
     with INDEX_LOCK:
         if "cineai_index" not in current_app.extensions:
             columns = [getattr(Movie, field) for field in META_FIELDS]
@@ -301,7 +304,7 @@ def get_index():
 
 
 def movie_lookup(ids):
-    from models import Movie
+    from cineai.models import Movie
     return {movie.id: movie for movie in Movie.query.filter(Movie.id.in_(ids)).all()}
 
 
@@ -331,8 +334,8 @@ def similar(movie_id, limit=8, less=()):
     return [movies[key] for key in ids]
 
 
-def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), less=(), review_boost=None):
-    from models import Rating, db
+def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), less=(), review_boost=None, interests=None):
+    from cineai.models import Rating, db
     index = get_index()
     if index is None:
         return []
@@ -348,6 +351,7 @@ def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), les
                for name, default in DEFAULT_WEIGHTS.items()}
     if any(not np.isfinite(value) or value < 0 for value in weights.values()):
         raise ValueError("Recommendation weights must be finite and nonnegative")
-    ranked = index.rank(ratings, picks, limit, weights, live, allowed=allowed, seen=seen, less=less, review_boost=review_boost)
+    ranked = index.rank(ratings, picks, limit, weights, live, allowed=allowed, seen=seen, less=less,
+                        review_boost=review_boost, interests=interests)
     movies = movie_lookup([key for key, _ in ranked])
     return [(movies[key], explanation) for key, explanation in ranked]

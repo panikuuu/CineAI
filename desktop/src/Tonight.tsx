@@ -16,6 +16,9 @@ export default function Tonight({
 }) {
   const [mood, setMood] = useState<Mood | "">("");
   const [minutes, setMinutes] = useState(120);
+  const [phrase, setPhrase] = useState("");
+  const [request, setRequest] = useState("");
+  const [textResult, setTextResult] = useState<{ request: string; films: Selection; interpreted: string; failure?: string }>();
   const [attempt, retry] = useState(0);
   const [result, setResult] = useState<{
     key: string;
@@ -56,10 +59,22 @@ export default function Tonight({
     };
   }, [key, mood, minutes, version, attempt]);
 
-  const failure = error?.key === key ? error.message : "";
-  const busy = result?.key !== key && !failure;
+  useEffect(() => {
+    if (!request) return;
+    let live = true;
+    api("evening_query", { query: request }).then((data) => {
+      if (live) setTextResult({ request, ...data });
+    }, (failure: unknown) => {
+      if (live) setTextResult({ request, films: [], interpreted: "", failure: failure instanceof Error ? failure.message : String(failure) });
+    });
+    return () => { live = false; };
+  }, [request, version, attempt]);
+
+  const text = request && textResult?.request === request ? textResult : undefined;
+  const failure = request ? text?.failure : error?.key === key ? error.message : "";
+  const busy = request ? !text : result?.key !== key && !failure;
   const [lead, ...alternatives] =
-    result?.version === version ? result.films : [];
+    request ? text?.films ?? [] : result?.version === version ? result.films : [];
   return (
     <section className="tonight" aria-labelledby="tonight-title">
       <header className="tonight-header">
@@ -69,13 +84,25 @@ export default function Tonight({
         </div>
         <span>Подборка из каталога</span>
       </header>
+      <form className="tonight-prompt" onSubmit={(event) => {
+        event.preventDefault();
+        if (phrase.trim().length < 2) return;
+        setTextResult(undefined);
+        if (request === phrase.trim()) retry((n) => n + 1);
+        else setRequest(phrase.trim());
+      }}>
+        <input aria-label="Какой фильм ищете" placeholder="Детектив без жести на полтора часа" value={phrase}
+          maxLength={160} onChange={(event) => setPhrase(event.target.value)} />
+        <button type="submit" className="button" disabled={phrase.trim().length < 2}>Подобрать</button>
+      </form>
+      {text?.interpreted && <p className="tonight-interpreted" aria-live="polite">{text.interpreted}</p>}
       <div className="tonight-controls">
         <div className="chips" role="group" aria-label="Настроение на вечер">
           {(["", ...moodOptions] as const).map((option) => (
             <button
               key={option}
-              aria-pressed={option === mood}
-              onClick={() => setMood(option)}
+              aria-pressed={!request && option === mood}
+              onClick={() => { setRequest(""); setMood(option); }}
             >
               {option || "Любое настроение"}
             </button>
@@ -85,8 +112,8 @@ export default function Tonight({
           {[90, 120, 150, 180].map((limit) => (
             <button
               key={limit}
-              aria-pressed={limit === minutes}
-              onClick={() => setMinutes(limit)}
+              aria-pressed={!request && limit === minutes}
+              onClick={() => { setRequest(""); setMinutes(limit); }}
             >
               {limit} мин
             </button>
@@ -103,7 +130,7 @@ export default function Tonight({
             {failure}
           </Empty>
         ) : lead ? (
-          <div className="tonight-layout" key={result?.key}>
+          <div className="tonight-layout" key={request || result?.key}>
             <article className="tonight-lead">
               <Poster movie={lead[0]} eager />
               <div>
@@ -155,7 +182,7 @@ export default function Tonight({
           </div>
         ) : (
           <Empty title="Подходящих фильмов нет">
-            Попробуйте увеличить время или выбрать другое настроение.
+            {request ? "Уточните запрос или измените ограничение." : "Попробуйте увеличить время или выбрать другое настроение."}
           </Empty>
         )}
       </div>

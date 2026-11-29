@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 import gzip
 import hashlib
 import json
+from random import Random
 
 import secrets
 from functools import lru_cache
@@ -13,12 +14,14 @@ from pathlib import Path
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from models import db, LoginSession, Mark, Movie, Rating, RecentView, User
-import recommender
-from taste import next_movie, swipe_ids
-from reviews import review_adjustments
-from franchises import SERIES, series_cards
-from film_metadata import film_facets
+from cineai.models import db, LoginSession, Mark, Movie, Rating, RecentView, User
+import cineai.recommender as recommender
+from cineai.taste import next_movie, swipe_ids
+from cineai.reviews import review_adjustments
+from cineai.franchises import SERIES, SERIES_BY_FILM, series_cards, series_timeline
+from cineai.film_metadata import film_facets
+from cineai.discovery import browse_weights, remember
+from cineai.paths import DATA
 
 
 MOODS = {
@@ -32,8 +35,15 @@ RUSSIAN_SECTION = "Русскоязычное кино"
 
 
 @lru_cache(maxsize=1)
+def widescreen_movies():
+    media = json.loads((DATA / "movie-media.json").read_text(encoding="utf-8"))
+    galleries = json.loads((DATA / "film-gallery.json").read_text(encoding="utf-8"))
+    return frozenset(int(key) for key in media.keys() | galleries.keys())
+
+
+@lru_cache(maxsize=1)
 def russian_catalogue_ids():
-    path = Path(__file__).parent / "data" / "russian-catalog.json.gz"
+    path = DATA / "russian-catalog.json.gz"
     with gzip.open(path, "rt", encoding="utf-8") as stream:
         return frozenset(movie["id"] for movie in json.load(stream))
 
@@ -169,12 +179,61 @@ class Service:
         else:
             self.guest_history = [movie_id] + [i for i in self.guest_history if i != movie_id][:11]
 
+    def record_interest(self, kind, value):
+        if not self.user:
+            return
+        if kind == "trailer" and type(value) is int and db.session.get(Movie, value):
+            remember(self.user.id, kind, value)
+        elif kind == "search" and isinstance(value, str) and 1 < len(value) <= 120:
+            topic = value.strip().casefold()
+            tags = {label.casefold() for _, _, _, labels in self._search_rows() for label in labels}
+            if topic in tags:
+                remember(self.user.id, kind, topic)
+
+    def _rank_for_user(self, limit, allowed=None):
+        ratings, picks = self.user_ratings, self._marks("pick")
+        seen, less = self.seen_ids, self.less_ids
+        interests = {}
+        if self.user:
+            interests = browse_weights(self.user.id)
+            interests.update(dict.fromkeys(self.watch_ids, .42))
+            interests.update(dict.fromkeys(self.favorite_ids | self._marks("more"), .8))
+        if not (ratings or picks or less or interests):
+            return []
+        return recommender.recommend(
+            ratings, sorted(picks), limit=limit, user_id=self.user.id if self.user else None,
+            allowed=allowed, seen=seen, less=less, review_boost=review_adjustments(self, ratings),
+            interests=interests,
+        )
+
     def home(self):
         catalogue = self._catalogue()
-        featured_ids = (27205,157336,155,19995,550,680,13,671,129,603,120,862)
         movies = {m.id:m for m in catalogue}
-        featured = [movies[i] for i in featured_ids if i in movies]
-        offset = date.today().toordinal() % max(1,len(featured))
+        today = date.today().toordinal()
+        featured = [movie for movie in catalogue if movie.id in widescreen_movies() and movie.votes >= 1000]
+        Random(42).shuffle(featured)
+        featured = featured or catalogue
+        lead = featured[today % len(featured):][:1] if featured else []
+        related = self._rank_for_user(32, widescreen_movies())
+        alternatives = []
+        used = {SERIES_BY_FILM.get(movie.id, movie.id) for movie in lead}
+        for movie, _ in related:
+            group = SERIES_BY_FILM.get(movie.id, movie.id)
+            if group not in used:
+                alternatives.append(movie)
+                used.add(group)
+            if len(alternatives) == 3:
+                break
+        exploratory = sorted(featured, key=lambda movie: movie.votes)[len(featured) // 9:]
+        Random(today).shuffle(exploratory)
+        hidden = self.seen_ids | self.less_ids | self.user_ratings.keys()
+        for movie in exploratory:
+            if len(alternatives) == 5:
+                break
+            group = SERIES_BY_FILM.get(movie.id, movie.id)
+            if group not in used and movie.id not in hidden:
+                alternatives.append(movie)
+                used.add(group)
         recent_ids = ([row.movie_id for row in RecentView.query.filter_by(user_id=self.user.id)
                        .order_by(RecentView.opened.desc()).limit(12)] if self.user else self.guest_history)
         genres = Counter(g for m in catalogue for g in (m.genres or "").split("|") if g)
@@ -183,7 +242,7 @@ class Service:
         russian = [movie for movie in catalogue if movie.id in russian_catalogue_ids()]
         if russian:
             collections[RUSSIAN_SECTION] = russian[:12]
-        return dict(featured=featured[offset:]+featured[:offset], best=recommender.top(),
+        return dict(featured=lead + alternatives, best=recommender.top(),
                     collections=collections, recent=[movies[i] for i in recent_ids if i in movies])
 
     def recommendations(self, mood=""):
@@ -193,17 +252,39 @@ class Service:
                        if MOODS[mood].intersection((movie.genres or "").split("|"))}
         ratings, picks = self.user_ratings, sorted(self._marks("pick"))
         seen, less = self.seen_ids, self.less_ids
-        ranked = (recommender.recommend(
-            ratings, picks, limit=36, user_id=self.user.id, allowed=allowed,
-            seen=seen, less=less, review_boost=review_adjustments(self, ratings),
-        ) if ratings or picks or less else [])
+        ranked = self._rank_for_user(48, allowed)
         excluded = set(ratings) | set(picks) | seen | less
         available = allowed
         if excluded:
             available = (available - excluded if available is not None else
                          {movie.id for movie in self._catalogue()} - excluded)
         best = recommender.top(limit=36, allowed=available)
-        main_cards = series_cards(ranked or [(m, "") for m in best], allowed=available)
+        basis = ranked or [(movie, "Оценка зрителей с учётом числа голосов.") for movie in best]
+        main_cards = series_cards(basis, allowed=available)
+        established = {SERIES_BY_FILM.get(card["movie"].id, card["movie"].id) for card in main_cards}
+        russian = russian_catalogue_ids()
+        strong = [i for i in sorted(ratings, key=ratings.get, reverse=True) if ratings[i] >= 8]
+        preferred = strong + sorted(self.favorite_ids | self._marks("more")) + [p for p in picks if p not in ratings]
+        positive = [i for i in dict.fromkeys(preferred) if i not in less and ratings.get(i, 10) >= 8]
+        overlooked = {movie.id for movie in self._catalogue()
+                       if SERIES_BY_FILM.get(movie.id, movie.id) not in established
+                       and (movie.id in russian or 180 <= (movie.votes or 0) <= 2400)}
+        if available is not None:
+            overlooked &= available
+        related = {movie.id for anchor in positive[:3] for movie in recommender.similar(anchor, limit=240, less=less)}
+        if related and len(overlooked & related) >= 5:
+            overlooked &= related
+        gems = self._rank_for_user(20, overlooked) if ranked else []
+        if not gems:
+            gems = [(movie, "Оценка зрителей с учётом числа голосов.") for movie in recommender.top(16, overlooked)]
+        discovery = series_cards(gems, limit=8, allowed=available)
+        inserted = set()
+        for position, card in zip((4, 9), discovery):
+            if len(main_cards) > position:
+                main_cards.insert(position, card)
+                main_cards.pop()
+                inserted.add(card["movie"].id)
+        discovery = [card for card in discovery if card["movie"].id not in inserted]
         used = set(excluded)
 
         def remember(cards):
@@ -217,9 +298,7 @@ class Service:
         remember(main_cards)
         anchors = []
         anchor_series = []
-        strong = [i for i in sorted(ratings, key=ratings.get, reverse=True) if ratings[i] >= 8]
-        positive = (i for i in dict.fromkeys(strong + [p for p in picks if p not in ratings]) if i not in less)
-        for i in list(positive)[:2]:
+        for i in positive[:2]:
             matches = recommender.similar(i, limit=60, less=less)
             cards = series_cards([(m, "") for m in matches], limit=10, allowed=available, excluded=used)
             if cards:
@@ -228,7 +307,7 @@ class Service:
                 anchor_series.append((anchor, cards))
                 remember(cards)
         return dict(for_you=ranked[:12], moods=list(MOODS), best=best[:12], anchors=anchors,
-                    series=main_cards, anchor_series=anchor_series)
+                    series=main_cards, anchor_series=anchor_series, discovery=discovery)
 
     def tonight(self, mood="", minutes=120):
         if not isinstance(mood, str) or (mood and mood not in MOODS):
@@ -245,11 +324,9 @@ class Service:
         ratings, picks = self.user_ratings, self._marks("pick")
         seen, less = self.seen_ids, self.less_ids
         available = allowed - seen - less - picks - ratings.keys()
-        if self.user and (ratings or picks or less):
-            return recommender.recommend(
-                ratings, sorted(picks), limit=3, user_id=self.user.id,
-                allowed=available, seen=seen, less=less, review_boost=review_adjustments(self, ratings),
-            )
+        personal = self._rank_for_user(3, available)
+        if personal:
+            return personal
         return [(movie, "Высоко оценили зрители.") for movie in recommender.top(limit=3, allowed=available)]
 
     @property
@@ -262,7 +339,7 @@ class Service:
 
     def feedback(self, id, kind, active=True):
         self._require()
-        if kind not in ("seen", "less") or type(active) is not bool:
+        if kind not in ("seen", "less", "more") or type(active) is not bool:
             raise ValueError("Некорректная отметка рекомендации.")
         if type(id) is not int or not db.session.get(Movie, id):
             raise ValueError("Фильм не найден.")
@@ -277,7 +354,16 @@ class Service:
         movie = db.session.get(Movie, id)
         if not movie:
             raise ValueError("Фильм не найден.")
-        return dict(movie=movie, similar_movies=recommender.similar(id))
+        related = recommender.similar(id, limit=48, less=self.less_ids)
+        blocked = self.seen_ids | self.less_ids | self.user_ratings.keys()
+        candidates = [item for item in related if item.id not in blocked]
+        ranked = self._rank_for_user(len(candidates), {item.id for item in candidates}) if candidates else []
+        priority = {item.id: i for i, (item, _) in enumerate(ranked)}
+        context = sorted(enumerate(candidates), key=lambda pair: 3 * pair[0] + priority.get(pair[1].id, pair[0]))
+        why = {item.id: reason for item, reason in ranked}
+        grouped = series_cards([(item, why.get(item.id) or f"По содержанию похож на «{movie.title}».")
+                                for _, item in context], limit=6, excluded=set(blocked) | {id})
+        return dict(movie=movie, similar_movies=related[:8], franchise=series_timeline(id), next_to_watch=grouped)
 
     def onboarding_movies(self):
         selected, counts = [], Counter()

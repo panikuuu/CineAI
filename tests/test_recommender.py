@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
-from recommender import CatalogIndex, bayesian
+from cineai.recommender import CatalogIndex, bayesian
 
 
 def movie(key, genre, tag):

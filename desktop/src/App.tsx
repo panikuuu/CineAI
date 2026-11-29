@@ -56,11 +56,13 @@ import Compare from "./Compare";
 import Tonight from "./Tonight";
 import Spotlight from "./Spotlight";
 import HomeShelf from "./HomeShelf";
+import HomeDiscovery from "./HomeDiscovery";
 import { ReviewPanel } from "./FilmExtras";
 import FilmFrames from "./FilmFrames";
 import FilmHeader from "./FilmHeader";
 import { movieMedia } from "./film-media";
 import FranchiseShelf from "./FranchiseShelf";
+import FranchiseTimeline from "./FranchiseTimeline";
 import Duo from "./Duo";
 import SwipeOnboarding from "./SwipeOnboarding";
 
@@ -169,7 +171,7 @@ function useResource<T>(key: string, load: () => Promise<T>, cache = false) {
 
 const catalogKey = (query: string, filters: SearchFilters, page: number) =>
   "catalog:" + JSON.stringify([query, filters, page]);
-const recKey = (version: number, mood: string) => `recs:${version}:${mood}`;
+const recKey = (version: string, mood: string) => `recs:${version}:${mood}`;
 
 function Loading() {
   return (
@@ -452,7 +454,7 @@ function Recommendations({
 }: {
   mood: string;
   setMood: (m: string) => void;
-  version: number;
+  version: string;
   open: (movie: Movie) => void;
   save?: (movie: Movie) => void;
   watchIds: number[];
@@ -621,6 +623,7 @@ function FilmDetail({
   facet,
   onUpdate,
   login,
+  onTrailer,
 }: {
   movie: Movie;
   close: () => void;
@@ -633,6 +636,7 @@ function FilmDetail({
   facet: (genre: string) => void;
   onUpdate: (user: UserState) => void;
   login: () => void;
+  onTrailer: (movie: Movie) => void;
 }) {
   const result = useResource(String(movie.id), () =>
     api("detail", { id: movie.id }),
@@ -653,7 +657,7 @@ function FilmDetail({
   return (
     <Modal title="Карточка фильма" close={close} wide>
       <div className="modal-body">
-        <FilmHeader movie={movie} media={media.data}>
+        <FilmHeader movie={movie} media={media.data} onTrailer={() => onTrailer(movie)}>
             <div className="detail-meta">
               {movie.year} <span>·</span> {duration(movie.runtime) || "Кино"}
             </div>
@@ -738,6 +742,7 @@ function FilmDetail({
             </div>
           </section>
         )}
+        {current?.franchise && <FranchiseTimeline key={current.franchise.title} franchise={current.franchise} id={movie.id} open={open} />}
         <FilmFrames key={movie.id} movie={movie} media={media.data} />
         <ReviewPanel
           movie={movie}
@@ -747,17 +752,9 @@ function FilmDetail({
         />
         {result.error ? (
           <LoadIssue error={result.error} retry={result.retry} />
-        ) : current?.similar_movies.length ? (
-          <Section title="Похожие фильмы">
-            <div className="similar">
-              {current.similar_movies.slice(0, 6).map((m) => (
-                <button key={m.id} onClick={() => open(m)}>
-                  <Poster movie={m} />
-                  <strong>{m.title}</strong>
-                  <small>{m.year}</small>
-                </button>
-              ))}
-            </div>
+        ) : current?.next_to_watch.length ? (
+          <Section title="Что посмотреть дальше">
+            <FranchiseShelf items={current.next_to_watch} open={open} />
           </Section>
         ) : null}
       </div>
@@ -932,6 +929,8 @@ export default function App() {
   const [compare, setCompare] = useState<Movie[]>([]),
     [replace, setReplace] = useState<Movie | null>(null),
     [version, setVersion] = useState(0);
+  const [browsing, setBrowsing] = useState(0);
+  const feedVersion = `${version}/${browsing}`;
   const [toast, setToast] = useState(""),
     [homeGenre, setHomeGenre] = useState("");
   const [comparePicking, setComparePicking] = useState(false);
@@ -958,11 +957,29 @@ export default function App() {
     ).catch(() => {});
   }, [boot.data]);
   useEffect(() => {
+    let live = true;
+    let timer = 0;
+    function scheduleNextDay() {
+      const boundary = new Date();
+      boundary.setHours(24, 0, 1, 0);
+      timer = window.setTimeout(() => {
+        void api("bootstrap").then(({ home }) => {
+          if (!live) return;
+          setHome(home);
+          setHeroIndex(0);
+        }).catch(() => {});
+        scheduleNextDay();
+      }, boundary.getTime() - Date.now());
+    }
+    scheduleNextDay();
+    return () => { live = false; window.clearTimeout(timer); };
+  }, []);
+  useEffect(() => {
     if (!user) return;
-    void prefetch(recKey(version, ""), () =>
+    void prefetch(recKey(feedVersion, ""), () =>
       api("recommendations", { mood: "" }),
     ).catch(() => {});
-  }, [user, version]);
+  }, [user, feedVersion]);
   useEffect(() => {
     if (toast) {
       const t = setTimeout(
@@ -1065,7 +1082,8 @@ export default function App() {
     setDrawer(false);
     setEvening(false);
     void api("record_view", { id: movie.id })
-      .then(() =>
+      .then(() => {
+        if (user?.username) setBrowsing((value) => value + 1);
         setHome((h) =>
           h
             ? {
@@ -1076,8 +1094,8 @@ export default function App() {
                 ].slice(0, 12),
               }
             : h,
-        ),
-      )
+        );
+      })
       .catch((e) => setToast(message(e)));
   };
   function showSearch(value: string, f = filters) {
@@ -1088,6 +1106,14 @@ export default function App() {
     positions.current.search = 0;
     go("search");
     main.current?.scrollTo(0, 0);
+  }
+  function recordInterest(input: { kind: "search"; value: string } | { kind: "trailer"; value: number }) {
+    if (!user?.username) return;
+    void api("record_interest", input).then(() => setBrowsing((value) => value + 1)).catch(() => {});
+  }
+  function submitSearch() {
+    if (query.trim()) recordInterest({ kind: "search", value: query.trim() });
+    showSearch(query, clean);
   }
   function addCompare(movie: Movie) {
     if (compare.some((m) => m.id === movie.id)) {
@@ -1168,7 +1194,7 @@ export default function App() {
         ? "Действие отменено"
         : kind === "seen"
           ? "Фильм отмечен просмотренным"
-          : "Меньше похожих фильмов в подборке";
+          : kind === "less" ? "Меньше похожих фильмов в подборке" : "Больше похожих фильмов в подборке";
       setUndoFeedback(active ? { movie, kind, message: text } : undefined);
       setToast(text);
     } catch (error) {
@@ -1356,7 +1382,7 @@ export default function App() {
                   e.preventDefault();
                   if (highlight >= 0 && rows[highlight])
                     selectFilm(rows[highlight]);
-                  else showSearch(query, clean);
+                  else submitSearch();
                 }
               }}
             />
@@ -1398,7 +1424,7 @@ export default function App() {
                 ))}
                 <button
                   className="all-results"
-                  onClick={() => showSearch(query, clean)}
+                  onClick={submitSearch}
                 >
                   Все результаты
                   <ArrowRight size={14} />
@@ -1438,6 +1464,10 @@ export default function App() {
                   change={setHeroIndex}
                   open={open}
                 />
+                <HomeDiscovery key={user.username ?? "guest"} version={feedVersion}
+                  watchIds={user.watch_ids} hidden={hidden} open={selectFilm} save={(movie) => void mutate(movie, "watch")}
+                  feedback={user.username ? reactToMovie : undefined} more={() => go("recs")}
+                  run={(mood) => prefetch(recKey(feedVersion, mood), () => api("recommendations", { mood }))} />
                 <Tonight version={version} open={open} />
                 <HomeShelf
                   movies={home.best}
@@ -1518,7 +1548,7 @@ export default function App() {
                 hidden={hidden}
                 mood={mood}
                 setMood={setMood}
-                version={version}
+                version={feedVersion}
                 open={open}
                 watchIds={user.watch_ids}
                 save={(movie) => void mutate(movie, "watch")}
@@ -1640,6 +1670,7 @@ export default function App() {
           facet={(genre) => showSearch("", { ...clean, genre: [genre] })}
           onUpdate={updateUser}
           login={() => setAccount(true)}
+          onTrailer={(movie) => recordInterest({ kind: "trailer", value: movie.id })}
         />
       )}
       {account && (

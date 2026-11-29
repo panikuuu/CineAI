@@ -13,7 +13,7 @@ function Invoke-Checked {
 
 Push-Location $PSScriptRoot
 try {
-    Invoke-Checked $Python @("-m", "PyInstaller", "--noconfirm", "CineAI-worker.spec")
+    Invoke-Checked $Python @("-m", "PyInstaller", "--noconfirm", "packaging/windows/CineAI-worker.spec")
     Push-Location desktop
     try {
         Invoke-Checked "npm.cmd" @("ci", "--no-audit", "--no-fund")

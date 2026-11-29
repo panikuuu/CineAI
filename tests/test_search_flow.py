@@ -5,11 +5,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from desktop_ui import Desktop
-from main import application
-from models import db
-from routes import Service
-from seed import seed_catalog
+from cineai.legacy.desktop_ui import Desktop
+from cineai.main import application
+from cineai.models import db
+from cineai.routes import Service
+from cineai.seed import seed_catalog
 
 
 def descendants(parent):
@@ -31,7 +31,7 @@ class SearchFlowTest(unittest.TestCase):
                 errors = []
                 root.report_callback_exception = lambda *exc: errors.append(exc)
                 try:
-                    with patch("desktop_art.Artwork.request"):
+                    with patch("cineai.legacy.desktop_art.Artwork.request"):
                         desktop = Desktop(root, service)
                         search = desktop.search_view
                         search._shortcut(None)

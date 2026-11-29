@@ -53,6 +53,14 @@ class RecentView(db.Model):
     movie_id = db.Column(db.ForeignKey("movie.id"), primary_key=True)
     opened = db.Column(db.DateTime, nullable=False)
 
+
+class DiscoverySignal(db.Model):
+    user_id = db.Column(db.ForeignKey("user.id"), primary_key=True)
+    kind = db.Column(db.String(12), primary_key=True)
+    key = db.Column(db.String(120), primary_key=True)
+    updated = db.Column(db.DateTime, nullable=False)
+
+
 class Review(db.Model):
     user_id = db.Column(db.ForeignKey("user.id"), primary_key=True)
     movie_id = db.Column(db.ForeignKey("movie.id"), primary_key=True)
