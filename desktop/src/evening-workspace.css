@@ -1,0 +1,111 @@
+.home-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 330px);
+  align-items: stretch;
+  gap: 13px;
+}
+.home-stage .spotlight.hero { min-height: 324px; }
+.home-stage .spotlight-copy { max-width: 76%; padding-bottom: 48px; }
+.home-stage .spotlight h2 { font-size: clamp(29px, 3.2vw, 51px); }
+.home-stage .spotlight .spotlight-synopsis { max-width: 40ch; }
+.tonight-shortcut { flex-shrink: 0; white-space: nowrap; }
+.tonight-shortcut b { color: var(--accent); font-size: 12px; }
+
+.card-tools {
+  position: absolute;
+  z-index: 4;
+  top: 7px;
+  right: 7px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+:is(.movie-card, .home-poster-item):is(:hover, :focus-within) > .card-tools { opacity: 1; pointer-events: auto; }
+.card-tools .icon-button { width: 29px; height: 29px; border-radius: 8px; background: #131315f0; border: 1px solid #fff2; color: #efe7df; }
+.card-tools .icon-button:is(:hover, [aria-pressed="true"]) { color: var(--accent); background: #302622; }
+.movie-card:hover { transform: none; }
+.movie-card.selected { border-color: var(--accent); }
+.home-poster-card[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+.film-peek {
+  position: fixed;
+  z-index: 17;
+  top: 79px;
+  right: 13px;
+  bottom: 13px;
+  display: flex;
+  flex-direction: column;
+  width: min(430px, calc(100vw - 26px));
+  border: 1px solid #4a4141;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #1b1b1e;
+  box-shadow: -10px 14px 43px #0007;
+  animation: peek-open .18s cubic-bezier(.2,.72,.27,1) both;
+}
+.peek-bar { display: flex; align-items: center; flex: none; gap: 8px; padding: 9px 11px 9px 15px; border-bottom: 1px solid #ffffff13; }
+.peek-bar > span { flex: 1; min-width: 0; font-size: 12px; font-weight: 650; }
+.peek-bar .icon-button { width: 30px; height: 30px; border-radius: 8px; }
+.peek-navigation { display: flex; align-items: center; gap: 3px; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+.peek-navigation span { min-width: 31px; text-align: center; }
+.peek-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.peek-content { animation: peek-change .16s ease-out both; }
+.peek-cover { height: 172px; position: relative; isolation: isolate; overflow: hidden; background: #262326; display: flex; align-items: end; padding: 12px 15px; }
+.peek-cover > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 44%; }
+.peek-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, #171719c7, transparent 70%); }
+.peek-cover > .poster { width: 76px; z-index: 1; box-shadow: 0 4px 20px #0008; }
+.peek-copy { padding: 16px; }
+.peek-copy h2 { font-size: 25px; letter-spacing: -.55px; line-height: 1.15; overflow-wrap: anywhere; }
+.peek-meta { color: #dbc9be; font-size: 12px; margin: 6px 0 11px; }
+.peek-synopsis { color: #d1cfcf; font-size: 13px; line-height: 1.55; }
+.peek-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 8px; }
+.peek-actions .button { min-height: 34px; padding: 6px 9px; font-size: 12px; }
+.peek-actions button[aria-pressed="true"] { color: var(--accent); }
+.peek-details { margin-left: auto; display: flex; width: fit-content; margin-top: 6px; }
+.peek-copy .trailer-panel { margin: 12px 0; }
+@keyframes peek-open { from { transform: translateX(12px); opacity: .45; } to { transform: none; opacity: 1; } }
+@keyframes peek-change { from { opacity: .38; } to { opacity: 1; } }
+
+.today-choice { display: flex; gap: 11px; align-items: center; margin: 13px 0 0; padding: 9px 13px; border-radius: 14px; background: #252223; border: 1px solid #ffffff0d; }
+.today-choice > .poster { width: 32px; flex: none; border-radius: 4px; }
+.today-choice h2 { font-size: 12px; color: var(--accent); margin: 0 0 2px; }
+.today-choice p { font-size: 14px; font-weight: 600; }
+.today-choice p span { color: var(--dim); font-weight: 400; }
+.today-actions { display: flex; flex-wrap: wrap; gap: 5px; justify-content: end; margin-left: auto; flex: none; }
+.today-actions .button { padding: 5px 8px; min-height: 32px; font-size: 12px; }
+.evening-queue > p { font-size: 13px; }
+.evening-queue ul { display: grid; gap: 7px; margin: 12px 0; padding: 0; list-style: none; }
+.evening-queue li { padding: 7px 9px; border-radius: 10px; background: #242326; border: 1px solid #ffffff0e; }
+.evening-queue li[data-chosen="true"] { border-color: #d7a99465; }
+.evening-queue-film { display: grid; grid-template-columns: 28px minmax(0,1fr) auto; gap: 8px; align-items: center; }
+.evening-queue-film .poster { border-radius: 4px; }
+.evening-queue-title { text-align: left; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.evening-queue-title:hover { color: var(--accent); }
+.evening-queue-film small, .evening-queue-actions, .evening-queue-actions :is(label, span) { display: flex; align-items: center; gap: 4px; }
+.evening-queue-film small { color: var(--dim); margin-top: 2px; font-size: 11px; }
+.evening-queue-actions { justify-content: space-between; margin-top: 4px; }
+.evening-queue-actions :is(label,span) { font-size: 12px; }
+.evening-queue-actions span { color: var(--accent); }
+.evening-queue-actions input { accent-color: var(--accent); }
+.evening-queue-actions .button { min-height: 28px; font-size: 11px; padding: 5px 8px; }
+
+@media (max-width: 1050px) {
+  .home-stage { grid-template-columns: minmax(0, 1fr); }
+  .home-stage .spotlight.hero { min-height: 270px; }
+  .home-stage .tonight-layout { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .home-stage .tonight-results { min-height: 45px; }
+}
+@media (max-width: 570px) {
+  .home-stage .spotlight-copy { max-width: 100%; }
+  .home-stage .tonight-layout { grid-template-columns: minmax(0,1fr); }
+  .film-peek { right: 7px; bottom: 7px; width: calc(100% - 14px); }
+  .today-choice { flex-wrap: wrap; }
+  .today-actions { flex-wrap: wrap; flex-shrink: 1; }
+}
+@media (hover: none) { .card-tools { opacity: 1; pointer-events: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  .film-peek, .peek-content { animation: none; }
+  .card-tools { transition: none; }
+}

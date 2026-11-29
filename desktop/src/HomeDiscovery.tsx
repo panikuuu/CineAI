@@ -3,12 +3,13 @@ import type { FeedbackKind, Movie, Recommendations } from "./client";
 import { Section } from "./components";
 import FranchiseShelf from "./FranchiseShelf";
 import { moodOptions } from "./film-moods";
+import type { OpenMovie } from "./movie-actions";
 
 export default function HomeDiscovery({ version, watchIds, hidden, open, save, feedback, more, run }: {
   version: string;
   watchIds: number[];
   hidden: ReadonlySet<number>;
-  open: (movie: Movie) => void;
+  open: OpenMovie;
   save: (movie: Movie) => void;
   feedback?: (movie: Movie, kind: FeedbackKind) => void;
   more: () => void;

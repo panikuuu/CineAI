@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
   Bookmark,
@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { artwork, type FeedbackKind, type Movie } from "./client";
+import { MovieActions } from "./movie-actions";
 
 export function parts(value: string | string[] | undefined | null): string[] {
   return Array.isArray(value)
@@ -73,6 +74,23 @@ export function Poster({
   );
 }
 
+export function CardTools({ movie, save, marked }: { movie: Movie; save?: (movie: Movie) => void; marked?: boolean }) {
+  const actions = useContext(MovieActions);
+  const planned = actions?.tonightIds.has(movie.id) ?? false;
+  return (actions || save) && (
+    <div className="card-tools">
+      {actions && <button type="button" className="icon-button" title={planned ? "Убрать из списка «На вечер»" : "На вечер"}
+        aria-label={`${planned ? "Убрать из списка на вечер" : "На вечер"}: ${movie.title}`} aria-pressed={planned} onClick={() => actions.toggleTonight(movie)}>
+        {planned ? <Check size={15} /> : <Plus size={15} />}
+      </button>}
+      {save && <button type="button" className="icon-button" title={marked ? "Убрать из сохранённых" : "Сохранить"}
+        aria-label={`${marked ? "Убрать из сохранённых" : "Сохранить"}: ${movie.title}`} aria-pressed={!!marked} onClick={() => save(movie)}>
+        <Bookmark size={15} fill={marked ? "currentColor" : "none"} />
+      </button>}
+    </div>
+  );
+}
+
 export function MovieCard({
   movie,
   open,
@@ -94,15 +112,18 @@ export function MovieCard({
   choose?: (m: Movie) => void;
   feedback?: (kind: FeedbackKind) => void;
 }) {
+  const previewing = useContext(MovieActions)?.previewId === movie.id && !choose;
   const genres = [...new Set([...parts(movie.genres), ...(movie.facets ?? [])])];
   const action = choose || open;
   return (
     <article
-      className={`movie-card tint-${movie.id % 6}${selected ? " selected" : ""}`}
+      className={`movie-card tint-${movie.id % 6}${selected || previewing ? " selected" : ""}`}
     >
       <button
         className="card-hit"
         type="button"
+        data-movie-open={choose ? undefined : movie.id}
+        aria-current={previewing || undefined}
         onClick={() => action(movie)}
         aria-label={
           choose
@@ -115,23 +136,10 @@ export function MovieCard({
       <div className="card-copy">
         <div className="card-top">
           <span className="card-year">{movie.year || "Фильм"}</span>
-          {choose ? (
+          {choose && (
             <span className={`mark ${selected ? "on" : ""}`}>
               {selected ? <Check size={15} /> : <Plus size={15} />}
             </span>
-          ) : (
-            save && (
-              <button
-                className={`mark ${marked ? "on" : ""}`}
-                type="button"
-                onClick={() => save(movie)}
-                aria-pressed={!!marked}
-                aria-label={`${marked ? "Убрать из списка" : "Посмотреть позже"}: ${movie.title}`}
-                title={marked ? "Убрать из списка" : "Посмотреть позже"}
-              >
-                <Bookmark size={15} fill={marked ? "currentColor" : "none"} />
-              </button>
-            )
           )}
         </div>
         <h3 title={movie.title}>{movie.title}</h3>
@@ -154,6 +162,7 @@ export function MovieCard({
           <ArrowUpRight className="card-open" size={15} />
         </div>
       </div>
+      {!choose && <CardTools movie={movie} save={save} marked={marked} />}
       {reason && <p className="card-reason">{reason}</p>}
       {feedback && (
         <div className="card-feedback" aria-label="Уточнить рекомендации">

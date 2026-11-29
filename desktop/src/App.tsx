@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleUserRound,
+  Clapperboard,
   Compass,
   Dice5,
   House,
@@ -65,6 +66,11 @@ import FranchiseShelf from "./FranchiseShelf";
 import FranchiseTimeline from "./FranchiseTimeline";
 import Duo from "./Duo";
 import SwipeOnboarding from "./SwipeOnboarding";
+import QuickFilm from "./QuickFilm";
+import EveningQueue, { TonightChoice } from "./EveningQueue";
+import { MovieActions, type OpenMovie } from "./movie-actions";
+import { useEvening } from "./use-evening";
+import "./evening-workspace.css";
 
 type Page =
   "home" | "search" | "recs" | "library" | "compare" | "duo" | "profile";
@@ -75,6 +81,7 @@ type SearchFilters = {
   min_rating: string;
 };
 type Mark = "watch" | "favorite";
+type Preview = { films: Movie[]; position: number; feedVersion: string; initialTrailer: boolean };
 const clean: SearchFilters = {
   genre: [],
   year_from: "",
@@ -455,7 +462,7 @@ function Recommendations({
   mood: string;
   setMood: (m: string) => void;
   version: string;
-  open: (movie: Movie) => void;
+  open: OpenMovie;
   save?: (movie: Movie) => void;
   watchIds: number[];
   feedback?: (movie: Movie, kind: FeedbackKind) => void;
@@ -926,11 +933,18 @@ export default function App() {
   const [film, setFilm] = useState<Movie | null>(null),
     [account, setAccount] = useState(false),
     [evening, setEvening] = useState(false);
+  const [preview, setPreview] = useState<Preview>();
+  const [queue, setQueue] = useState(false);
+  const previewSource = useRef<HTMLElement | null>(null);
+  const { plan, apply: applyEvening } = useEvening(user?.username);
+  const chosen = plan.films.find((movie) => movie.id === plan.chosen);
+  const previewMovie = preview?.films[preview.position];
   const [compare, setCompare] = useState<Movie[]>([]),
     [replace, setReplace] = useState<Movie | null>(null),
     [version, setVersion] = useState(0);
   const [browsing, setBrowsing] = useState(0);
   const feedVersion = `${version}/${browsing}`;
+  const shownFeed = preview?.feedVersion ?? feedVersion;
   const [toast, setToast] = useState(""),
     [homeGenre, setHomeGenre] = useState("");
   const [comparePicking, setComparePicking] = useState(false);
@@ -999,6 +1013,8 @@ export default function App() {
       setSuggest(false);
       setFilm(null);
       setEvening(false);
+      setPreview(undefined);
+      setQueue(false);
     },
     [page],
   );
@@ -1076,11 +1092,7 @@ export default function App() {
         ? api("profile")
         : Promise.resolve(null),
   );
-  const open = (movie: Movie) => {
-    setFilm(movie);
-    setSuggest(false);
-    setDrawer(false);
-    setEvening(false);
+  function recordOpened(movie: Movie) {
     void api("record_view", { id: movie.id })
       .then(() => {
         if (user?.username) setBrowsing((value) => value + 1);
@@ -1097,7 +1109,59 @@ export default function App() {
         );
       })
       .catch((e) => setToast(message(e)));
-  };
+  }
+  function openPreview(movie: Movie, list: readonly Movie[] = [], initialTrailer = false, origin?: HTMLElement) {
+    const available = [...new Map(list.map((item) => [item.id, item])).values()];
+    const index = available.findIndex((item) => item.id === movie.id);
+    previewSource.current = origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setPreview({ films: index < 0 ? [movie] : available, position: Math.max(index, 0), feedVersion: shownFeed, initialTrailer });
+    setFilm(null);
+    setQueue(false);
+    setSuggest(false);
+    setDrawer(false);
+    setEvening(false);
+    if (previewMovie?.id !== movie.id) recordOpened(movie);
+  }
+  const open: OpenMovie = (movie, list, origin) => openPreview(movie, list, false, origin);
+  function showDetails(movie: Movie) {
+    setFilm(movie);
+    if (preview?.initialTrailer) setPreview({ ...preview, initialTrailer: false });
+    if (movie.id !== previewMovie?.id) recordOpened(movie);
+  }
+  function closePreview() {
+    const source = previewSource.current;
+    const list = source?.closest(".movie-grid, .home-poster-strip, .tonight-layout");
+    const active = list?.querySelector<HTMLElement>(`[data-movie-open="${previewMovie?.id}"]`);
+    setPreview(undefined);
+    requestAnimationFrame(() => {
+      const target = active?.isConnected ? active : source?.isConnected ? source : search.current;
+      target?.focus({ preventScroll: true });
+    });
+  }
+  function stepPreview(direction: number) {
+    if (!preview) return;
+    const position = preview.position + direction;
+    const next = preview.films[position];
+    if (!next) return;
+    setPreview({ ...preview, position, initialTrailer: false });
+    recordOpened(next);
+  }
+  useEffect(() => {
+    if (!preview) return;
+    function keyboard(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || document.querySelector("dialog[open]")) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closePreview();
+      } else if (["ArrowLeft", "ArrowRight"].includes(event.key) &&
+        !(event.target instanceof HTMLElement && event.target.closest("input, select, textarea, [contenteditable=true]"))) {
+        event.preventDefault();
+        stepPreview(event.key === "ArrowLeft" ? -1 : 1);
+      }
+    }
+    window.addEventListener("keydown", keyboard);
+    return () => window.removeEventListener("keydown", keyboard);
+  });
   function showSearch(value: string, f = filters) {
     setQuery(value);
     setNeedle(value.trim());
@@ -1129,9 +1193,25 @@ export default function App() {
     setComparePicking(false);
     go("compare");
   }
-  function selectFilm(movie: Movie) {
+  const selectFilm: OpenMovie = (movie, list, origin) => {
     if (comparePicking && page === "search") addCompare(movie);
-    else open(movie);
+    else open(movie, list, origin);
+  };
+  function toggleTonight(movie: Movie) {
+    const added = !plan.films.some((item) => item.id === movie.id);
+    if (applyEvening({ type: "toggle", movie })) setToast(added ? "Добавлено в список «На вечер»" : "Убрано из списка «На вечер»");
+    else setToast("В списке уже три фильма. Уберите один, чтобы добавить новый.");
+  }
+  function chooseTonight(movie: Movie) {
+    if (!applyEvening({ type: "choose", id: movie.id })) return;
+    setQueue(false);
+    setPreview(undefined);
+    setToast(`Сегодня смотрим «${movie.title}»`);
+  }
+  function compareTonight(movies: Movie[]) {
+    setCompare(movies);
+    setComparePicking(false);
+    go("compare");
   }
   const updateUser = (s: UserState) => {
     setUser(s);
@@ -1152,7 +1232,7 @@ export default function App() {
   }
   async function mutate(movie: Movie, kind: Mark | "rate", score?: number) {
     if (!user?.username) {
-      if (!film) setFilm(movie);
+      if (!film && !preview) open(movie);
       setAccount(true);
       return;
     }
@@ -1224,7 +1304,7 @@ export default function App() {
         <MovieCard
           key={m.id}
           movie={m}
-          open={selectFilm}
+          open={(movie) => selectFilm(movie, movies)}
           eager={i < 6}
           save={(m) => void mutate(m, "watch")}
           marked={user?.watch_ids.includes(m.id)}
@@ -1260,6 +1340,7 @@ export default function App() {
     <Loading />
   ) : null;
   return (
+    <MovieActions.Provider value={{ previewId: previewMovie?.id, tonightIds: new Set(plan.films.map((movie) => movie.id)), toggleTonight }}>
     <div
       className={`app-shell ${collapsed ? "rail-collapsed" : ""} ${drawer ? "drawer-open" : ""}`}
     >
@@ -1381,7 +1462,7 @@ export default function App() {
                 } else if (e.key === "Enter") {
                   e.preventDefault();
                   if (highlight >= 0 && rows[highlight])
-                    selectFilm(rows[highlight]);
+                    selectFilm(rows[highlight], rows);
                   else submitSearch();
                 }
               }}
@@ -1410,7 +1491,7 @@ export default function App() {
                     aria-selected={highlight === i}
                     id={`suggest-${i}`}
                     key={m.id}
-                    onClick={() => selectFilm(m)}
+                    onClick={() => selectFilm(m, rows)}
                   >
                     <Poster movie={m} />
                     <span>
@@ -1432,6 +1513,10 @@ export default function App() {
               </div>
             )}
           </div>
+          <button type="button" className="top-collection tonight-shortcut" aria-label={`Список «На вечер», ${plan.films.length} из 3`}
+            title="На вечер" onClick={() => setQueue(true)}>
+            <Clapperboard size={17} /><span>На вечер</span>{plan.films.length > 0 && <b>{plan.films.length}</b>}
+          </button>
           <button
             className="top-collection"
             onClick={() => {
@@ -1458,17 +1543,18 @@ export default function App() {
                     <ChevronRight size={15} />
                   </button>
                 </div>
-                <Spotlight
-                  films={home.featured}
-                  index={heroIndex}
-                  change={setHeroIndex}
-                  open={open}
-                />
-                <HomeDiscovery key={user.username ?? "guest"} version={feedVersion}
+                <div className="home-stage">
+                  <Spotlight films={home.featured} index={heroIndex} change={setHeroIndex} open={(movie) => open(movie, home.featured)} />
+                  <Tonight version={version} open={open} />
+                </div>
+                {chosen && <TonightChoice key={chosen.id} movie={chosen} open={() => open(chosen, plan.films)} change={() => setQueue(true)} trailer={() => {
+                  openPreview(chosen, plan.films, true);
+                  recordInterest({ kind: "trailer", value: chosen.id });
+                }} />}
+                <HomeDiscovery key={user.username ?? "guest"} version={shownFeed}
                   watchIds={user.watch_ids} hidden={hidden} open={selectFilm} save={(movie) => void mutate(movie, "watch")}
                   feedback={user.username ? reactToMovie : undefined} more={() => go("recs")}
-                  run={(mood) => prefetch(recKey(feedVersion, mood), () => api("recommendations", { mood }))} />
-                <Tonight version={version} open={open} />
+                  run={(mood) => prefetch(recKey(shownFeed, mood), () => api("recommendations", { mood }))} />
                 <HomeShelf
                   movies={home.best}
                   open={selectFilm}
@@ -1548,7 +1634,7 @@ export default function App() {
                 hidden={hidden}
                 mood={mood}
                 setMood={setMood}
-                version={feedVersion}
+                version={shownFeed}
                 open={open}
                 watchIds={user.watch_ids}
                 save={(movie) => void mutate(movie, "watch")}
@@ -1656,6 +1742,14 @@ export default function App() {
           </div>
         </main>
       </div>
+      {preview && previewMovie && !film && !account && !queue && !user.needs_onboarding && (
+        <QuickFilm movie={previewMovie} position={preview.position} total={preview.films.length} initialTrailer={preview.initialTrailer}
+          saved={user.watch_ids.includes(previewMovie.id)} planned={plan.films.some((item) => item.id === previewMovie.id)}
+          close={closePreview} step={stepPreview} details={showDetails}
+          save={(movie) => void mutate(movie, "watch")} plan={toggleTonight} compare={addCompare}
+          recordTrailer={(movie) => recordInterest({ kind: "trailer", value: movie.id })} />
+      )}
+      {queue && <EveningQueue plan={plan} open={open} close={() => setQueue(false)} toggle={toggleTonight} choose={chooseTonight} compare={compareTonight} />}
       {film && !account && !user.needs_onboarding && !replace && (
         <FilmDetail
           key={film.id}
@@ -1665,7 +1759,7 @@ export default function App() {
           mark={(m, k) => void mutate(m, k)}
           rate={(m, n) => void mutate(m, "rate", n)}
           compare={addCompare}
-          open={open}
+          open={showDetails}
           person={(q) => showSearch(q, clean)}
           facet={(genre) => showSearch("", { ...clean, genre: [genre] })}
           onUpdate={updateUser}
@@ -1734,5 +1828,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </MovieActions.Provider>
   );
 }

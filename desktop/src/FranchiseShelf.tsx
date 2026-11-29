@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Clapperboard } from "lucide-react";
 import type { FeedbackKind, Movie, SeriesEntry } from "./client";
 import { Empty, Modal, MovieCard, Poster } from "./components";
+import { MovieActions, type OpenMovie } from "./movie-actions";
 import "./franchise.css";
 
 type Franchise = NonNullable<SeriesEntry["series"]>;
@@ -24,7 +25,7 @@ export default function FranchiseShelf({
   fallback,
 }: {
   items: SeriesEntry[];
-  open: (movie: Movie) => void;
+  open: OpenMovie;
   watchIds?: Iterable<number>;
   hidden?: ReadonlySet<number>;
   save?: (movie: Movie) => void;
@@ -32,16 +33,22 @@ export default function FranchiseShelf({
   fallback?: ReactNode;
 }) {
   const [selected, setSelected] = useState<Franchise | null>(null);
+  const seriesTrigger = useRef<HTMLButtonElement>(null);
+  const previewId = useContext(MovieActions)?.previewId;
   const watchedLater = new Set(watchIds);
   const available = (movie: Movie) => !hidden?.has(movie.id);
+  const browse = items.flatMap(({ movie, series }) => {
+    const films = series?.films.filter(available);
+    return films?.length ? [films.find((film) => film.id === movie.id) ?? films[0]] : available(movie) ? [movie] : [];
+  });
 
-  const renderMovie = (movie: Movie, reason = "", eager = false) => (
+  const renderMovie = (movie: Movie, reason = "", eager = false, list: readonly Movie[] = browse) => (
     <MovieCard
       key={movie.id}
       movie={movie}
       open={(chosen) => {
         setSelected(null);
-        open(chosen);
+        open(chosen, list, selected ? seriesTrigger.current ?? undefined : undefined);
       }}
       eager={eager}
       reason={reason}
@@ -65,9 +72,10 @@ export default function FranchiseShelf({
         ),
       ];
     const cover = available(movie) ? movie : films[0];
+    const previewing = films.some((item) => item.id === previewId);
     return [
       <article
-        className={`movie-card franchise-card tint-${cover.id % 6}`}
+        className={`movie-card franchise-card tint-${cover.id % 6}${previewing ? " selected" : ""}`}
         key={series.id}
       >
         <button
@@ -75,7 +83,9 @@ export default function FranchiseShelf({
           type="button"
           aria-label={`Открыть серию «${series.title}»`}
           aria-haspopup="dialog"
-          onClick={() => setSelected(series)}
+          aria-current={previewing || undefined}
+          data-movie-open={cover.id}
+          onClick={(event) => { seriesTrigger.current = event.currentTarget; setSelected(series); }}
         />
         <div className="franchise-cover" aria-hidden="true">
           <Poster movie={cover} eager={index < 6} />
@@ -118,7 +128,7 @@ export default function FranchiseShelf({
             </div>
             {activeFilms.length ? (
               <div className="movie-grid">
-                {activeFilms.map((movie) => renderMovie(movie))}
+                {activeFilms.map((movie) => renderMovie(movie, "", false, activeFilms))}
               </div>
             ) : (
               <Empty title="Подходящих фильмов в серии больше нет" />

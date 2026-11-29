@@ -47,19 +47,7 @@
   border-radius: 12px;
 }
 
-.home-poster-item .home-poster-save {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  border-radius: 8px;
-  width: 30px;
-  height: 30px;
-  color: #f2e8df;
-  background: #141416d9;
-}
 
-.home-poster-item .home-poster-save:hover { background: #322925; }
-.home-poster-item .home-poster-save.marked { color: var(--accent); }
 .home-poster-card:hover > strong { color: var(--accent); }
 .home-poster-card .poster { border-radius: 11px; }
 

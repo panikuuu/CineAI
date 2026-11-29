@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, Play, X } from "lucide-react";
+import { Play, X } from "lucide-react";
 import { artwork, type Movie } from "./client";
 import { Poster } from "./components";
 import { trailerStillUrl, type MovieMedia } from "./film-media";
+import TrailerPanel from "./TrailerPanel";
 import "./film-detail.css";
 
 export default function FilmHeader({ movie, media, children, onTrailer }: {
@@ -47,28 +48,10 @@ export default function FilmHeader({ movie, media, children, onTrailer }: {
         </div>
       </header>
       {playing && media && (
-        <section className="trailer-panel" aria-label="Трейлер" tabIndex={-1} ref={player}>
-          <header>
-            <h3>Трейлер</h3>
-            <button type="button" className="icon-button" aria-label="Закрыть трейлер" onClick={() => {
-              setPlaying(false);
-              play.current?.focus();
-            }}><X size={17} /></button>
-          </header>
-          <div className="trailer-video">
-            <iframe
-              title={`Трейлер фильма «${movie.title}»`}
-              src={`https://www.youtube-nocookie.com/embed/${media.trailer}?autoplay=1&playsinline=1&rel=0`}
-              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
-              sandbox="allow-scripts allow-same-origin allow-presentation"
-            />
-          </div>
-          <a href={`https://www.youtube.com/watch?v=${media.trailer}`} target="_blank" rel="noopener noreferrer">
-            Открыть на YouTube <ArrowUpRight size={14} />
-          </a>
-        </section>
+        <TrailerPanel title={movie.title} trailer={media.trailer} panelRef={player} close={() => {
+          setPlaying(false);
+          play.current?.focus({ preventScroll: true });
+        }} />
       )}
     </>
   );

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Clock3, Film, SlidersHorizontal } from "lucide-react";
+import { ChevronRight, SlidersHorizontal } from "lucide-react";
 import { api, type Movie } from "./client";
-import { duration, Empty, Poster } from "./components";
+import { duration, Poster } from "./components";
 import { moodOptions, type Mood } from "./film-moods";
+import type { OpenMovie } from "./movie-actions";
 import "./tonight.css";
 
 type Selection = [Movie, string][];
@@ -12,7 +13,7 @@ export default function Tonight({
   open,
 }: {
   version: number;
-  open: (movie: Movie) => void;
+  open: OpenMovie;
 }) {
   const [mood, setMood] = useState<Mood | "">("");
   const [minutes, setMinutes] = useState(120);
@@ -23,7 +24,6 @@ export default function Tonight({
   const [result, setResult] = useState<{
     key: string;
     films: Selection;
-    version: number;
   }>();
   const [error, setError] = useState<{ key: string; message: string }>();
   const memo = useRef({ version, choices: new Map<string, Selection>() });
@@ -37,13 +37,13 @@ export default function Tonight({
     const choices = memo.current.choices;
     const cached = choices.get(key);
     if (cached) {
-      setResult({ key, films: cached, version });
+      setResult({ key, films: cached });
       return;
     }
     api("tonight", { mood, minutes }).then(
       (films) => {
         choices.set(key, films);
-        if (active) setResult({ key, films, version });
+        if (active) setResult({ key, films });
       },
       (failure) => {
         if (active)
@@ -73,8 +73,8 @@ export default function Tonight({
   const text = request && textResult?.request === request ? textResult : undefined;
   const failure = request ? text?.failure : error?.key === key ? error.message : "";
   const busy = request ? !text : result?.key !== key && !failure;
-  const [lead, ...alternatives] =
-    request ? text?.films ?? [] : result?.version === version ? result.films : [];
+  const films = text?.films ?? result?.films ?? [];
+  const list = films.map(([movie]) => movie);
   return (
     <section className="tonight" aria-labelledby="tonight-title">
       <header className="tonight-header">
@@ -82,7 +82,6 @@ export default function Tonight({
           <SlidersHorizontal size={17} />
           <h2 id="tonight-title">Пульт на вечер</h2>
         </div>
-        <span>Подборка из каталога</span>
       </header>
       <form className="tonight-prompt" onSubmit={(event) => {
         event.preventDefault();
@@ -91,7 +90,7 @@ export default function Tonight({
         if (request === phrase.trim()) retry((n) => n + 1);
         else setRequest(phrase.trim());
       }}>
-        <input aria-label="Какой фильм ищете" placeholder="Детектив без жести на полтора часа" value={phrase}
+        <input aria-label="Какой фильм ищете" placeholder="Например, лёгкий детектив" value={phrase}
           maxLength={160} onChange={(event) => setPhrase(event.target.value)} />
         <button type="submit" className="button" disabled={phrase.trim().length < 2}>Подобрать</button>
       </form>
@@ -122,68 +121,26 @@ export default function Tonight({
       </div>
       <div className="tonight-results" aria-busy={busy} data-busy={busy}>
         {failure ? (
-          <Empty
-            title="Подборка не загрузилась"
-            action={() => retry((n) => n + 1)}
-            label="Повторить"
-          >
-            {failure}
-          </Empty>
-        ) : lead ? (
-          <div className="tonight-layout" key={request || result?.key}>
-            <article className="tonight-lead">
-              <Poster movie={lead[0]} eager />
-              <div>
-                <span className="tonight-pick">
-                  <Film size={13} />
-                  Главный выбор
-                </span>
-                <h3>{lead[0].title}</h3>
-                <small>
-                  <Clock3 size={13} />
-                  {duration(lead[0].runtime)}
-                </small>
-                <p>{lead[1]}</p>
-                <button
-                  className="button accent"
-                  disabled={busy}
-                  onClick={() => open(lead[0])}
-                >
-                  О фильме <ArrowUpRight size={14} />
+          <div className="tonight-status"><p>{failure}</p><button type="button" className="subtle" onClick={() => retry((n) => n + 1)}>Повторить</button></div>
+        ) : films.length ? (
+          <ol className="tonight-layout" key={text?.request ?? result?.key}>
+            {films.map(([movie, reason], index) => (
+              <li key={movie.id}>
+                <button type="button" className="tonight-row" data-lead={index === 0} disabled={busy}
+                  data-movie-open={movie.id} onClick={() => open(movie, list)} title={reason}>
+                  <Poster movie={movie} eager={index === 0} />
+                  <span><strong>{movie.title}</strong><small>{duration(movie.runtime)}</small></span>
+                  <ChevronRight size={15} />
                 </button>
-              </div>
-            </article>
-            {alternatives.length > 0 && (
-              <div className="tonight-alternatives">
-                <h3>Ещё варианты</h3>
-                {alternatives.map(([movie, reason]) => (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    key={movie.id}
-                    onClick={() => open(movie)}
-                  >
-                    <Poster movie={movie} eager />
-                    <span>
-                      <b>{movie.title}</b>
-                      <small>
-                        {duration(movie.runtime)} · {reason}
-                      </small>
-                    </span>
-                    <ArrowUpRight size={15} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+              </li>
+            ))}
+          </ol>
         ) : busy ? (
           <div className="tonight-loading" role="status">
             Готовим подборку…
           </div>
         ) : (
-          <Empty title="Подходящих фильмов нет">
-            {request ? "Уточните запрос или измените ограничение." : "Попробуйте увеличить время или выбрать другое настроение."}
-          </Empty>
+          <div className="tonight-status">{request ? "Попробуйте уточнить запрос." : "Подходящих фильмов нет. Увеличьте время или смените настроение."}</div>
         )}
       </div>
     </section>

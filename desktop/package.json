@@ -1,11 +1,11 @@
 {
   "name": "cineai-desktop",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node --experimental-strip-types --test tests/compare-story.test.mjs",
+    "test": "node --experimental-strip-types --test tests/compare-story.test.mjs tests/evening-plan.test.mjs",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri"
   },

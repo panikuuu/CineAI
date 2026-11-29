@@ -1,16 +1,18 @@
-import { useRef } from "react";
-import { Bookmark, ChevronLeft, ChevronRight, Star } from "lucide-react";
+import { useContext, useRef } from "react";
+import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import type { Movie } from "./client";
-import { Poster, rating } from "./components";
+import { CardTools, duration, Poster, rating } from "./components";
+import { MovieActions, type OpenMovie } from "./movie-actions";
 import "./home.css";
 
 export default function HomeShelf({ movies, open, watchIds, save }: {
   movies: Movie[];
-  open: (movie: Movie) => void;
+  open: OpenMovie;
   watchIds: number[];
   save: (movie: Movie) => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
+  const current = useContext(MovieActions)?.previewId;
   const scroll = (direction: number) => {
     const shelf = strip.current;
     shelf?.scrollBy({ left: direction * shelf.clientWidth * 0.85 });
@@ -30,22 +32,16 @@ export default function HomeShelf({ movies, open, watchIds, save }: {
           const marked = watchIds.includes(movie.id);
           return (
             <article className="home-poster-item" key={movie.id}>
-              <button type="button" className="home-poster-card" onClick={() => open(movie)} aria-label={`Открыть «${movie.title}»`}>
+              <button type="button" className="home-poster-card" onClick={() => open(movie, movies)} data-movie-open={movie.id}
+                aria-current={current === movie.id || undefined} aria-label={`Открыть «${movie.title}»`}>
                 <Poster movie={movie} />
                 <strong>{movie.title}</strong>
                 <span className="home-poster-meta">
-                  <span>{movie.year}</span><span><Star size={11} fill="currentColor" />{rating(movie.rating)}</span>
+                  <span>{[movie.year, duration(movie.runtime)].filter(Boolean).join(" · ")}</span>
+                  {movie.rating > 0 && <span><Star size={11} fill="currentColor" />{rating(movie.rating)}</span>}
                 </span>
               </button>
-              <button
-                type="button"
-                className={`icon-button home-poster-save${marked ? " marked" : ""}`}
-                aria-pressed={marked}
-                aria-label={`${marked ? "Убрать из списка" : "Посмотреть позже"}: ${movie.title}`}
-                onClick={() => save(movie)}
-              >
-                <Bookmark size={15} fill={marked ? "currentColor" : "none"} />
-              </button>
+              <CardTools movie={movie} save={save} marked={marked} />
             </article>
           );
         })}
