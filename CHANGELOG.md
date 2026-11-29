@@ -1,5 +1,9 @@
 # История выпусков
 
+## [1.10.1] — 2026-11-29
+
+- В быстром просмотре появились кадры фильма. Галерея поддерживает миниатюры, перелистывание и клавиатуру.
+
 ## [1.10.0] — 2026-11-29
 
 - Компактный «Пульт на вечер» доступен рядом с «Фильмом дня».
@@ -81,6 +85,7 @@
 
 [1.4.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.4.0
 
+[1.10.1]: https://github.com/panikuuu/CineAI/releases/tag/v1.10.1
 [1.10.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.10.0
 [1.9.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.9.0
 [1.8.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.8.0

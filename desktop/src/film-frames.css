@@ -79,6 +79,14 @@
 .frame-thumbnails button span { padding: 3px; }
 .frame-thumbnails img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
+.film-frames-compact { margin: 15px 0 9px; }
+.film-frames-compact .film-extra-heading { margin-bottom: 7px; }
+.film-frames-compact .film-extra-heading h3 { font-size: 14px; }
+.film-frames-compact .frame-view { border-radius: 9px; }
+.film-frames-compact .frame-controls { bottom: 6px; right: 6px; }
+.film-frames-compact .frame-controls .icon-button { width: 27px; height: 27px; }
+.film-frames-compact .frame-thumbnails button { width: 64px; border-radius: 5px; }
+
 @keyframes frame-enter {
   from { opacity: 0.4; }
   to { opacity: 1; }

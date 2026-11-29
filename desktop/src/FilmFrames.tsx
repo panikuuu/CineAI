@@ -21,7 +21,7 @@ function FrameThumb({ frame, active, choose }: { frame: Frame; active: boolean; 
   );
 }
 
-export default function FilmFrames({ movie, media }: { movie: Movie; media?: MovieMedia }) {
+export default function FilmFrames({ movie, media, compact = false }: { movie: Movie; media?: MovieMedia; compact?: boolean }) {
   const fromTrailer = useMemo(() => {
     const image = trailerStillUrl(media);
     if (!image || !media?.still) return undefined;
@@ -93,10 +93,17 @@ export default function FilmFrames({ movie, media }: { movie: Movie; media?: Mov
     image.src = next.image;
   }, [displayed, next, selected]);
 
-  const main = displayed?.image || fallback;
+  const main = displayed?.image || (!compact ? fallback : undefined);
   if (!main && !selected) return null;
   return (
-    <section className="film-frames" aria-label={gallery ? "Кадры фильма" : "Изображение фильма"} ref={section}>
+    <section className={`film-frames${compact ? " film-frames-compact" : ""}`} aria-label={gallery ? "Кадры фильма" : "Изображение фильма"} ref={section}
+      onKeyDown={(event) => {
+        if (frames.length < 2 || !(event.target instanceof HTMLElement) ||
+          !event.target.closest(".frame-controls, .frame-thumbnails") ||
+          !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        show(event.key === "ArrowLeft" ? -1 : 1);
+      }}>
       <header className="film-extra-heading">
         <h3>{gallery ? "Кадры" : "Изображение фильма"}</h3>
         {gallery && (
@@ -121,19 +128,14 @@ export default function FilmFrames({ movie, media }: { movie: Movie; media?: Mov
           )}
           {!main && selected && <span className="frame-wait">Загружаем кадры…</span>}
           {visible && frames.length > 1 && (
-            <div className="frame-controls" role="group" aria-label="Переключение кадров" onKeyDown={(event) => {
-              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-                event.preventDefault();
-                show(event.key === "ArrowLeft" ? -1 : 1);
-              }
-            }}>
+            <div className="frame-controls" role="group" aria-label="Переключение кадров">
               <button type="button" className="icon-button" aria-label="Предыдущий кадр" onClick={() => show(-1)}><ChevronLeft size={18} /></button>
               <span>{Math.max(0, readyPosition) + 1} / {frames.length}</span>
               <button type="button" className="icon-button" aria-label="Следующий кадр" onClick={() => show(1)}><ChevronRight size={18} /></button>
             </div>
           )}
         </div>
-        <figcaption aria-live="polite">{displayed?.caption || (fallback ? "Изображение из каталога" : "")}</figcaption>
+        <figcaption aria-live="polite">{displayed?.caption || (main ? "Изображение из каталога" : "")}</figcaption>
       </figure>
       {visible && frames.length > 1 && (
         <div className="frame-thumbnails">

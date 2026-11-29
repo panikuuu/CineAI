@@ -4,6 +4,7 @@ import { artwork, type Movie } from "./client";
 import { duration, parts, Poster, rating } from "./components";
 import { movieMedia, trailerStillUrl, type MovieMedia } from "./film-media";
 import TrailerPanel from "./TrailerPanel";
+import FilmFrames from "./FilmFrames";
 
 type Props = {
   movie: Movie;
@@ -66,6 +67,7 @@ function FilmPreview({ movie, saved, planned, initialTrailer, details, save, pla
           setPlaying(false);
           play.current?.focus({ preventScroll: true });
         }} />}
+        <FilmFrames movie={movie} media={media} compact />
         <button type="button" className="subtle peek-details" onClick={() => details(movie)}>Подробнее <ArrowUpRight size={15} /></button>
       </div>
     </div>
