@@ -9,6 +9,7 @@ import {
 import {
   ArrowRight,
   ArrowUpRight,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleUserRound,
@@ -53,6 +54,7 @@ import {
 import logo from "../../assets/cineai-logo.png";
 import "./app.css";
 import Compare from "./Compare";
+import CatalogYearField from "./CatalogYearField";
 import Tonight from "./Tonight";
 import Spotlight from "./Spotlight";
 import HomeShelf from "./HomeShelf";
@@ -90,6 +92,10 @@ const libraryTabs = {
 };
 type LibraryTab = keyof typeof libraryTabs;
 type Preview = { films: Movie[]; position: number; feedVersion: string; initialTrailer: boolean };
+const popularGenres = [
+  "Драма", "Комедия", "Боевик", "Триллер",
+  "Фантастика", "Приключения", "Детектив", "Ужасы",
+];
 const clean: SearchFilters = {
   genre: [],
   year_from: "",
@@ -229,6 +235,7 @@ function CatalogPage({
   cards: Cards;
 }) {
   const [filterOpen, setFilterOpen] = useState(false);
+  const [genresExpanded, setGenresExpanded] = useState(false);
   const [draft, setDraft] = useState(filters);
   const result = useResource<Catalog>(
     catalogKey(query, filters, number),
@@ -240,6 +247,26 @@ function CatalogPage({
     Number(!!filters.year_from) +
     Number(!!filters.year_to) +
     Number(!!filters.min_rating);
+  const genres = result.data?.genres ?? [];
+  const mainGenres = popularGenres.filter((genre) => genres.includes(genre));
+  const moreGenres = genres.filter((genre) => !popularGenres.includes(genre));
+  const genreChip = (genre: string) => (
+    <button
+      type="button"
+      key={genre}
+      aria-pressed={draft.genre.includes(genre)}
+      onClick={() =>
+        setDraft((current) => ({
+          ...current,
+          genre: current.genre.includes(genre)
+            ? current.genre.filter((value) => value !== genre)
+            : [...current.genre, genre],
+        }))
+      }
+    >
+      {genre}
+    </button>
+  );
   return (
     <>
       <div className="page-heading">
@@ -255,6 +282,7 @@ function CatalogPage({
           className={`button ${count ? "marked" : ""}`}
           onClick={() => {
             setDraft(filters);
+            setGenresExpanded(false);
             setFilterOpen(true);
           }}
         >
@@ -366,7 +394,7 @@ function CatalogPage({
       {filterOpen && (
         <Modal title="Фильтры каталога" close={() => setFilterOpen(false)}>
           <form
-            className="modal-body form"
+            className="modal-body form catalog-filters"
             onSubmit={(e) => {
               e.preventDefault();
               change(draft);
@@ -374,52 +402,41 @@ function CatalogPage({
             }}
           >
             <fieldset>
-              <legend>Жанры</legend>
-              <div className="chips">
-                {result.data?.genres.map((g) => (
-                  <button
-                    type="button"
-                    key={g}
-                    aria-pressed={draft.genre.includes(g)}
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        genre: draft.genre.includes(g)
-                          ? draft.genre.filter((x) => x !== g)
-                          : [...draft.genre, g],
-                      })
-                    }
-                  >
-                    {g}
-                  </button>
-                ))}
+              <legend>Жанры{draft.genre.length > 0 && <span> · {draft.genre.length}</span>}</legend>
+              <div
+                key={genresExpanded ? "all-genres" : "popular-genres"}
+                id="catalog-genres"
+                className="chips catalog-genre-list"
+                data-expanded={genresExpanded}
+              >
+                {(genresExpanded ? [...mainGenres, ...moreGenres] : mainGenres).map(genreChip)}
               </div>
+              {moreGenres.length > 0 && (
+                <button
+                  type="button"
+                  className="icon-button catalog-genre-toggle"
+                  aria-label={genresExpanded ? "Свернуть список жанров" : "Показать все жанры"}
+                  aria-expanded={genresExpanded}
+                  aria-controls="catalog-genres"
+                  onClick={() => setGenresExpanded((expanded) => !expanded)}
+                >
+                  <ChevronDown size={18} aria-hidden="true" />
+                </button>
+              )}
             </fieldset>
             <div className="two-fields">
-              <label>
-                Год от
-                <input
-                  type="number"
-                  min="1870"
-                  max={draft.year_to || "2100"}
-                  value={draft.year_from}
-                  onChange={(e) =>
-                    setDraft({ ...draft, year_from: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Год до
-                <input
-                  type="number"
-                  min={draft.year_from || "1870"}
-                  max="2100"
-                  value={draft.year_to}
-                  onChange={(e) =>
-                    setDraft({ ...draft, year_to: e.target.value })
-                  }
-                />
-              </label>
+              <CatalogYearField
+                label="Год от"
+                max={Number(draft.year_to) || 2100}
+                value={draft.year_from}
+                onChange={(year_from) => setDraft({ ...draft, year_from })}
+              />
+              <CatalogYearField
+                label="Год до"
+                min={Number(draft.year_from) || 1870}
+                value={draft.year_to}
+                onChange={(year_to) => setDraft({ ...draft, year_to })}
+              />
             </div>
             <fieldset>
               <legend>Минимальная оценка</legend>
@@ -1728,7 +1745,7 @@ export default function App() {
         <QuickFilm movie={previewMovie} position={preview.position} total={preview.films.length} initialTrailer={preview.initialTrailer}
           personalTotal={user.rating_details[previewMovie.id]?.total}
           saved={user.watch_ids.includes(previewMovie.id)} planned={plan.films.some((item) => item.id === previewMovie.id)}
-          close={closePreview} step={stepPreview} details={showDetails}
+          close={closePreview} step={stepPreview} rate={showDetails}
           save={(movie) => void mutate(movie, "watch")} plan={toggleTonight} compare={addCompare}
           recordTrailer={(movie) => recordInterest({ kind: "trailer", value: movie.id })} />
       )}
