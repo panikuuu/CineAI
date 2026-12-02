@@ -989,6 +989,84 @@ h1 {
   font-size: 13px;
   font-weight: 600;
 }
+.catalog-filters.form {
+  gap: 9px;
+  padding-block: 10px;
+}
+.catalog-filters legend {
+  margin-bottom: 6px;
+}
+.catalog-filters legend span {
+  color: var(--dim);
+}
+.catalog-filters .two-fields label {
+  gap: 4px;
+}
+.catalog-filters .chips button {
+  padding-block: 6px;
+}
+.catalog-genre-toggle {
+  width: 40px;
+  height: 40px;
+  margin: 6px auto 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #222225;
+}
+.catalog-genre-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.catalog-genre-list[data-expanded="true"] {
+  max-height: min(30vh, 220px);
+  padding: 2px 4px 2px 3px;
+  align-content: start;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.catalog-year-field {
+  position: relative;
+  min-width: 0;
+}
+.catalog-year-field input {
+  padding-right: 34px;
+}
+.catalog-year-chevron {
+  position: absolute;
+  bottom: 13px;
+  right: 12px;
+  color: var(--dim);
+  pointer-events: none;
+}
+.catalog-year-list {
+  position: absolute;
+  z-index: 7;
+  inset-inline: 0;
+  bottom: calc(100% + 4px);
+  max-height: min(142px, 25vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+  border: 1px solid #454549;
+  border-radius: 9px;
+  background: #252528;
+  box-shadow: 0 6px 20px #0006;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.catalog-year-list li {
+  padding: 6px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.catalog-year-list li:is(:hover, [data-active="true"]) {
+  background: #39393d;
+}
+.catalog-year-list li[aria-selected="true"] {
+  color: var(--accent);
+  font-weight: 600;
+}
 .actions {
   gap: 7px;
   flex-wrap: wrap;

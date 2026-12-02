@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Bookmark, Check, ChevronLeft, ChevronRight, PanelsTopLeft, Play, Plus, X } from "lucide-react";
+import { Bookmark, Check, ChevronLeft, ChevronRight, PanelsTopLeft, Play, Plus, Star, X } from "lucide-react";
 import { artwork, type Movie } from "./client";
 import { duration, parts, Poster, rating } from "./components";
 import { movieMedia, trailerStillUrl, type MovieMedia } from "./film-media";
@@ -17,14 +17,14 @@ type Props = {
   personalTotal?: number;
   close: () => void;
   step: (direction: number) => void;
-  details: (movie: Movie) => void;
+  rate: (movie: Movie) => void;
   save: (movie: Movie) => void;
   plan: (movie: Movie) => void;
   compare: (movie: Movie) => void;
   recordTrailer: (movie: Movie) => void;
 };
 
-function FilmPreview({ movie, saved, planned, initialTrailer, personalTotal, details, save, plan, compare, recordTrailer }: Omit<Props, "position" | "total" | "close" | "step">) {
+function FilmPreview({ movie, saved, planned, initialTrailer, personalTotal, rate, save, plan, compare, recordTrailer }: Omit<Props, "position" | "total" | "close" | "step">) {
   const [media, setMedia] = useState<MovieMedia>();
   const [failed, setFailed] = useState<string[]>([]);
   const [playing, setPlaying] = useState(initialTrailer);
@@ -56,22 +56,26 @@ function FilmPreview({ movie, saved, planned, initialTrailer, personalTotal, det
         {personalTotal !== undefined && <p className="peek-meta">Ваша оценка · <b className="rating">{personalScore(personalTotal)}</b></p>}
         <p className="peek-synopsis">{synopsis || "Краткое описание пока недоступно."}</p>
         <div className="peek-actions">
-          {media && <button type="button" className="button light" ref={play} aria-expanded={playing} onClick={() => {
-            if (!playing) recordTrailer(movie);
-            setPlaying(!playing);
-          }}><Play size={15} /> {playing ? "Свернуть трейлер" : "Смотреть трейлер"}</button>}
-          <button type="button" className="button" aria-pressed={planned} onClick={() => plan(movie)}>
-            {planned ? <Check size={15} /> : <Plus size={15} />}{planned ? "В списке на вечер" : "На вечер"}
-          </button>
-          <button type="button" className="button" aria-pressed={saved} onClick={() => save(movie)}><Bookmark size={15} fill={saved ? "currentColor" : "none"} /> {saved ? "Сохранено" : "Сохранить"}</button>
-          <button type="button" className="button" onClick={() => compare(movie)}><PanelsTopLeft size={15} /> Сравнить</button>
+          <div className="peek-action-row">
+            {media && <button type="button" className="button light" ref={play} aria-expanded={playing} onClick={() => {
+              if (!playing) recordTrailer(movie);
+              setPlaying(!playing);
+            }}><Play size={15} /> {playing ? "Свернуть трейлер" : "Смотреть трейлер"}</button>}
+            <button type="button" className="button" onClick={() => rate(movie)}><Star size={15} /> Оценка</button>
+            <button type="button" className="button" aria-pressed={saved} onClick={() => save(movie)}><Bookmark size={15} fill={saved ? "currentColor" : "none"} /> {saved ? "Сохранено" : "Сохранить"}</button>
+          </div>
+          <div className="peek-action-row">
+            <button type="button" className="button" aria-pressed={planned} onClick={() => plan(movie)}>
+              {planned ? <Check size={15} /> : <Plus size={15} />}{planned ? "В списке на вечер" : "На вечер"}
+            </button>
+            <button type="button" className="button" onClick={() => compare(movie)}><PanelsTopLeft size={15} /> Сравнить</button>
+          </div>
         </div>
         {playing && media && <TrailerPanel title={movie.title} trailer={media.trailer} panelRef={player} close={() => {
           setPlaying(false);
           play.current?.focus({ preventScroll: true });
         }} />}
         <FilmFrames movie={movie} media={media} compact />
-        <button type="button" className="subtle peek-details" onClick={() => details(movie)}>Подробнее <ArrowUpRight size={15} /></button>
       </div>
     </div>
   );

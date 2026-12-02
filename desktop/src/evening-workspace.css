@@ -60,10 +60,10 @@
 .peek-copy h2 { font-size: 25px; letter-spacing: -.55px; line-height: 1.15; overflow-wrap: anywhere; }
 .peek-meta { color: #dbc9be; font-size: 12px; margin: 6px 0 11px; }
 .peek-synopsis { color: #d1cfcf; font-size: 13px; line-height: 1.55; }
-.peek-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 8px; }
+.peek-actions { display: grid; gap: 7px; margin: 15px 0 8px; }
+.peek-action-row { display: flex; flex-wrap: wrap; gap: 7px; }
 .peek-actions .button { min-height: 34px; padding: 6px 9px; font-size: 12px; }
 .peek-actions button[aria-pressed="true"] { color: var(--accent); }
-.peek-details { margin-left: auto; display: flex; width: fit-content; margin-top: 6px; }
 .peek-copy .trailer-panel { margin: 12px 0; }
 @keyframes peek-open { from { transform: translateX(12px); opacity: .45; } to { transform: none; opacity: 1; } }
 @keyframes peek-change { from { opacity: .38; } to { opacity: 1; } }
