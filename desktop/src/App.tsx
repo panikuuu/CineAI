@@ -1040,7 +1040,7 @@ export default function App() {
     const desired = positions.current[page] || 0;
     node.scrollTop = desired;
     if (!desired) return;
-    const child = node.firstElementChild;
+    const child = node.querySelector(".page:not([hidden])");
     if (!child) return;
     const observer = new ResizeObserver(() => {
       node.scrollTop = desired;
@@ -1528,7 +1528,7 @@ export default function App() {
           </button>
         </header>
         <main ref={main} className="main-scroll">
-          <div className="page" key={page}>
+          <div className="page" key={page} hidden={page === "duo"}>
             {page === "home" && (
               <>
                 <div className="page-heading home-heading">
@@ -1658,7 +1658,6 @@ export default function App() {
                     ratingDetails={user.rating_details}
                   />
                 )))}
-            {page === "duo" && <Duo open={open} />}
             {page === "compare" && (
               <Compare
                 version={version}
@@ -1738,6 +1737,9 @@ export default function App() {
                     </Section>
                   </>
                 )))}
+          </div>
+          <div className="page" hidden={page !== "duo"}>
+            <Duo key={JSON.stringify(user.username)} active={page === "duo"} username={user.username} open={open} />
           </div>
         </main>
       </div>

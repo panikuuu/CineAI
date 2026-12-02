@@ -102,6 +102,9 @@ export type FilmMetric = {
 };
 export type FilmMetadata = { id: number; facets: string[]; metrics: Record<FilmMetricKey, FilmMetric> };
 export type DuoMatch = { movie: Movie; reason_a: string; reason_b: string };
+export type GroupMatch = { movie: Movie; reasons: string[] };
+export type EveningProfile = { username: string; token: string; favourites: Movie[] };
+export type WatchedMode = "all" | "any" | "off";
 type Swipes = { likes: number[]; dislikes: number[] };
 type Rpc = {
   bootstrap: [undefined, { user: UserState; home: Home }];
@@ -134,6 +137,10 @@ type Rpc = {
     { likes_a: number[]; likes_b: number[]; max_runtime?: number },
     DuoMatch[],
   ];
+  duo_connect: [Credentials | { token: string } | Record<string, never>, EveningProfile];
+  duo_group: [{ viewers: { token: string | null; likes: number[] }[]; max_runtime: number; watched: WatchedMode }, GroupMatch[]];
+  duo_choose: [{ tokens: (string | null)[]; movie_id: number }, number[]];
+  duo_vote: [{ tokens: (string | null)[]; voter: number; movie_id: number; value: number }, null];
   compare_fit: [{ ids: number[] }, Affinity[]];
   film_metadata: [{ ids: number[] }, FilmMetadata[]];
 };

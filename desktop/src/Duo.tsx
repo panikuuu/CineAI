@@ -1,25 +1,33 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Check,
   Clapperboard,
   Clock3,
   Search,
+  Plus,
+  ThumbsDown,
+  ThumbsUp,
   UsersRound,
   X,
 } from "lucide-react";
-import { api, type Movie } from "./client";
-import { Empty, Poster, duration, parts, rating } from "./components";
+import { api, type EveningProfile, type GroupMatch, type Movie, type WatchedMode } from "./client";
+import { Empty, Modal, Poster, duration, parts, rating } from "./components";
+import { ConnectProfile, SavedLineups, type Seat, newSeat } from "./DuoLineup";
 import "./duo.css";
-
-type Match = { movie: Movie; reason_a: string; reason_b: string };
 
 function Picks({
   number,
+  seat,
   selected,
   change,
+  children,
+  remove,
 }: {
-  number: 1 | 2;
+  number: number;
+  seat: Seat;
+  children: ReactNode;
+  remove?: () => void;
   selected: Movie[];
   change: (movies: Movie[]) => void;
 }) {
@@ -78,17 +86,19 @@ function Picks({
           {number}
         </span>
         <div>
-          <h2>Зритель {number}</h2>
-          <p aria-live="polite">Выбрано {selected.length} из 5</p>
+          <h2>{seat.profile?.username ?? `Зритель ${number}`}</h2>
+          <p aria-live="polite">Выбрано вручную {selected.length} из 5</p>
         </div>
-        {selected.length >= 2 && (
+        {(selected.length >= 2 || !!seat.profile?.favourites.length) && (
           <Check
             size={19}
             className="duo-ready"
             aria-label="Достаточно фильмов"
           />
         )}
+        {remove && <button type="button" className="icon-button" aria-label={`Удалить зрителя ${number}`} onClick={remove}><X size={17} /></button>}
       </div>
+      {children}
       <div
         className="duo-picker"
         onBlur={(event) => {
@@ -217,180 +227,220 @@ function Picks({
             </li>
           ))}
         </ul>
-      ) : (
+      ) : !seat.profile?.favourites.length && (
         <p className="duo-hint">Добавьте хотя бы два любимых фильма.</p>
       )}
     </section>
   );
 }
 
-function MatchCard({
-  match,
-  open,
-}: {
-  match: Match;
-  open: (movie: Movie) => void;
+function MatchCard({ match, names, select }: {
+  match: GroupMatch; names: string[]; select: () => void;
 }) {
-  const { movie, reason_a, reason_b } = match;
-  return (
-    <article className="duo-match">
-      <div className="duo-match-movie">
-        <Poster movie={movie} />
-        <div>
-          <h3>{movie.title}</h3>
-          <p>
-            {[movie.year, duration(movie.runtime), rating(movie.rating)]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          <p>{parts(movie.genres).slice(0, 2).join(", ")}</p>
-        </div>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={`Открыть «${movie.title}»`}
-          onClick={() => open(movie)}
-        >
-          <ArrowRight size={20} />
-        </button>
+  const { movie } = match;
+  return <article className="duo-match">
+    <div className="duo-match-movie">
+      <Poster movie={movie} />
+      <div>
+        <h3><button type="button" className="duo-card-button" onClick={select}>{movie.title}</button></h3>
+        <p>{[movie.year, duration(movie.runtime), rating(movie.rating)].filter(Boolean).join(" · ")}</p>
+        <p>{parts(movie.genres).slice(0, 2).join(", ")}</p>
       </div>
-      <dl className="duo-reasons">
-        <div>
-          <dt>Зритель 1</dt>
-          <dd>{reason_a}</dd>
-        </div>
-        <div>
-          <dt>Зритель 2</dt>
-          <dd>{reason_b}</dd>
-        </div>
-      </dl>
-    </article>
-  );
+      <ArrowRight size={20} aria-hidden="true" />
+    </div>
+    <dl className="duo-reasons">
+      {match.reasons.map((reason, i) => <div key={i}><dt>{names[i]}</dt><dd>{reason}</dd></div>)}
+    </dl>
+  </article>;
 }
 
-export default function Duo({ open }: { open: (movie: Movie) => void }) {
-  const [first, setFirst] = useState<Movie[]>([]);
-  const [second, setSecond] = useState<Movie[]>([]);
+export default function Duo({ open, username, active }: { open: (movie: Movie) => void; username: string | null; active: boolean }) {
+  const [seats, setSeats] = useState<Seat[]>(() => [newSeat(), newSeat()]);
   const [runtime, setRuntime] = useState(0);
-  const [matches, setMatches] = useState<Match[] | null>(null);
+  const [watched, setWatched] = useState<WatchedMode>("all");
+  const [matches, setMatches] = useState<GroupMatch[] | null>(null);
+  const [excluded, setExcluded] = useState<Record<string, number[]>>({});
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [linking, setLinking] = useState<string>();
+  const [candidate, setCandidate] = useState<Movie>();
+  const [choice, setChoice] = useState<Movie>();
+  const [votes, setVotes] = useState<number[]>([]);
   const revision = useRef(0);
   const status = useRef<HTMLHeadingElement>(null);
+  const tokens = seats.map(s => s.profile?.token ?? null);
+  const allLinked = tokens.every(Boolean);
+  const names = seats.map((s, i) => s.profile?.username ?? `Зритель ${i + 1}`);
+  const ready = seats.every(s => (!s.expected || s.profile) && (s.profile?.favourites.length || s.movies.length >= 2));
+  const visible = matches?.filter(m => !Object.values(excluded).some(ids => ids.includes(m.movie.id))) ?? [];
+  const connectedTokens = JSON.stringify(tokens.filter(Boolean));
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    const linked: string[] = JSON.parse(connectedTokens);
+    if (linked.length) {
+      Promise.all(linked.map(token => api("duo_connect", { token }))).then(profiles => {
+        if (current) setSeats(previous => previous.map(s => {
+          const profile = profiles.find(p => p.token === s.profile?.token);
+          return profile ? { ...s, profile } : s;
+        }));
+      }).catch(e => { if (current) setError(e instanceof Error ? e.message : String(e)); });
+    }
+    return () => { current = false; };
+  }, [active, connectedTokens]);
 
   function edit(change: () => void) {
-    revision.current += 1;
+    revision.current++;
     change();
     setMatches(null);
+    setChoice(undefined);
+    setCandidate(undefined);
+    setExcluded({});
     setPending(false);
     setError("");
   }
+  function update(key: string, changes: Partial<Seat>) {
+    edit(() => setSeats(current => current.map(s => s.key === key ? { ...s, ...changes } : s)));
+  }
 
-  async function find(event: FormEvent) {
-    event.preventDefault();
-    if (first.length < 2 || second.length < 2 || pending) return;
+  async function run(action: () => Promise<() => void>) {
     const request = ++revision.current;
     setPending(true);
     setError("");
     try {
-      const result = await api("duo", {
-        likes_a: first.map((movie) => movie.id),
-        likes_b: second.map((movie) => movie.id),
-        max_runtime: runtime,
-      });
-      if (revision.current === request) setMatches(result);
-    } catch (failure) {
-      if (revision.current === request) {
-        setError(failure instanceof Error ? failure.message : String(failure));
-      }
+      const commit = await action();
+      if (revision.current === request) commit();
+    } catch (e) {
+      if (revision.current === request) setError(e instanceof Error ? e.message : String(e));
     } finally {
       if (revision.current === request) setPending(false);
     }
   }
-
+  function find() {
+    void run(async () => {
+      const results = await api("duo_group", {
+        viewers: seats.map(s => ({ token: s.profile?.token ?? null, likes: s.movies.map(m => m.id) })),
+        max_runtime: runtime, watched,
+      });
+      return () => {
+        const ids = new Set(results.map(r => r.movie.id));
+        setExcluded(current => Object.fromEntries(Object.entries(current).map(([key, films]) =>
+          [key, films.filter(id => ids.has(id))])));
+        setMatches(results);
+        setChoice(undefined);
+      };
+    });
+  }
+  function confirm(movie: Movie) {
+    void run(async () => {
+      const values = allLinked ? await api("duo_choose", { tokens, movie_id: movie.id }) : seats.map(() => 0);
+      return () => { setChoice(movie); setVotes(values); setCandidate(undefined); };
+    });
+  }
+  function react(seat: number, direction: number) {
+    if (!choice) return;
+    const value = votes[seat] === direction ? 0 : direction;
+    void run(async () => {
+      if (allLinked) await api("duo_vote", { tokens, movie_id: choice.id, voter: seat, value });
+      return () => setVotes(current => current.map((v, i) => i === seat ? value : v));
+    });
+  }
+  function connect(profile: EveningProfile) {
+    if (seats.some(s => s.key !== linking && s.profile?.username === profile.username)) {
+      throw new Error("Этот профиль уже участвует в киновечере.");
+    }
+    if (linking) update(linking, { profile, expected: undefined });
+    setLinking(undefined);
+  }
   useEffect(() => {
-    if (matches) status.current?.focus();
+    if (matches && status.current?.getClientRects().length) status.current.focus({ preventScroll: true });
   }, [matches]);
 
-  return (
-    <div className="duo">
-      <div className="page-heading">
-        <div>
-          <h1>Киновечер на двоих</h1>
-          <p>
-            Выберите любимые фильмы каждого зрителя. Подборка учтёт оба вкуса.
-          </p>
-        </div>
+  return <div className="duo">
+    <div className="page-heading">
+      <div><h1>{seats.length === 2 ? "Киновечер на двоих" : "Киновечер для компании"}</h1>
+        <p>Выберите любимые фильмы или подключите профили зрителей.</p>
+      </div>
+      <div className="duo-add">
+        <button type="button" className="icon-button" aria-label="Добавить зрителя" title="Добавить зрителя"
+          onClick={() => edit(() => setSeats(current => [...current, newSeat()]))}><Plus size={22} /></button>
         <UsersRound size={29} className="duo-heading-icon" aria-hidden="true" />
       </div>
-      <form onSubmit={find} className="duo-form">
-        <div className="duo-viewers">
-          <Picks
-            number={1}
-            selected={first}
-            change={(movies) => edit(() => setFirst(movies))}
-          />
-          <Picks
-            number={2}
-            selected={second}
-            change={(movies) => edit(() => setSecond(movies))}
-          />
-        </div>
-        <div className="duo-controls">
-          <fieldset>
-            <legend>
-              <Clock3 size={15} aria-hidden="true" /> Время на просмотр
-            </legend>
-            <div className="chips" aria-label="Ограничение по длительности">
-              {[
-                [0, "Любое"],
-                [90, "До 1,5 часа"],
-                [120, "До 2 часов"],
-              ].map(([value, label]) => (
-                <button
-                  type="button"
-                  key={value}
-                  aria-pressed={runtime === value}
-                  onClick={() => edit(() => setRuntime(Number(value)))}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <button
-            type="submit"
-            className="button accent"
-            disabled={first.length < 2 || second.length < 2 || pending}
-          >
-            <Clapperboard size={17} />
-            {pending ? "Подбираем фильмы…" : "Подобрать фильм"}
-          </button>
-        </div>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-      </form>
-      {matches && (
-        <section className="duo-matches" aria-labelledby="duo-matches-heading">
-          <h2 ref={status} id="duo-matches-heading" tabIndex={-1}>
-            Подборка для двоих
-          </h2>
-          {matches.length ? (
-            <div className="duo-matches-grid">
-              {matches.map((match) => (
-                <MatchCard key={match.movie.id} match={match} open={open} />
-              ))}
-            </div>
-          ) : (
-            <Empty title="Общих вариантов не нашлось">
-              Попробуйте добавить фильмы или увеличить время на просмотр.
-            </Empty>
-          )}
-        </section>
-      )}
     </div>
-  );
+    <div className="duo-viewers">
+      {seats.map((s, i) => <Picks key={s.key} seat={s} number={i + 1} selected={s.movies}
+        change={movies => update(s.key, { movies })}
+        remove={i >= 2 ? () => edit(() => setSeats(current => current.filter(v => v.key !== s.key))) : undefined}>
+        <div className="duo-profile">
+          {s.profile ? <>
+            <p>{s.profile.favourites.length ? "Из оценок 8–10: " + s.profile.favourites.map(m => m.title).join(", ") : "В профиле пока нет оценок от 8. Добавьте любимые фильмы вручную."}</p>
+            <button className="subtle" onClick={() => update(s.key, { profile: undefined, expected: undefined })}>Отключить профиль</button>
+          </> : <>
+            <button className="subtle" onClick={() => setLinking(s.key)}>{s.expected ? `Подключить профиль · ${s.expected}` : "Подключить профиль"}</button>
+            {s.expected && <button className="subtle" onClick={() => update(s.key, { expected: undefined })}>Продолжить как гость</button>}
+          </>}
+        </div>
+      </Picks>)}
+    </div>
+    <SavedLineups seats={seats} username={username} restore={next => edit(() => setSeats(next))} />
+    <div className="duo-controls">
+      <fieldset><legend><Clock3 size={15} aria-hidden="true" /> Время на просмотр</legend>
+        <div className="chips">{([[0, "Любое"], [90, "До 1,5 часа"], [120, "До 2 часов"]] as const).map(([value, label]) =>
+          <button key={value} aria-pressed={runtime === value} onClick={() => edit(() => setRuntime(value))}>{label}</button>)}</div>
+      </fieldset>
+      {tokens.some(Boolean) && <label className="duo-field">Просмотренное
+        <select value={watched} onChange={e => edit(() => setWatched(e.target.value as WatchedMode))}>
+          <option value="all">Скрыть, если видели все</option><option value="any">Скрыть, если видел хотя бы один</option><option value="off">Показывать всё</option>
+        </select></label>}
+      <button className="button accent" onClick={find} disabled={!ready || pending}><Clapperboard size={17} />Подобрать фильм</button>
+    </div>
+    {error && !candidate && <p className="error" role="alert">{error}</p>}
+    {pending && <p role="status">Обрабатываем…</p>}
+    {choice && <section className="duo-choice">
+      <Poster movie={choice} /><div><small>Выбрали для просмотра</small><h2>{choice.title}</h2>
+        <p>{allLinked ? "Ваши реакции будут учтены при следующем подборе для этого состава." : "Без полного состава профилей реакции действуют только в этом киновечере."}</p>
+        {seats.map((s, i) => <div className="duo-vote" key={s.key}><strong>{names[i]}</strong>
+          {([1, -1] as const).map(value => <button key={value} className="icon-button" disabled={pending}
+            aria-label={`${names[i]}: ${value === 1 ? "понравился" : "не понравился"}`}
+            aria-pressed={votes[i] === value} onClick={() => react(i, value)}>
+            {value === 1 ? <ThumbsUp size={17} /> : <ThumbsDown size={17} />}</button>)}</div>)}
+      </div></section>}
+    {matches && <section className="duo-matches" aria-labelledby="duo-matches-heading">
+      <h2 ref={status} id="duo-matches-heading" tabIndex={-1}>{seats.length === 2 ? "Подборка для двоих" : "Подборка для компании"}</h2>
+      {matches.length > 0 && <details className="duo-veto"><summary>Исключить варианты</summary>
+        {seats.map((s, i) => {
+          const ids = excluded[s.key] ?? [];
+          return <div className="duo-veto-row" key={s.key}>
+            <label>{names[i]} · {ids.length} из 2
+              <select aria-label={`Исключить вариант: ${names[i]}`} value="" disabled={ids.length >= 2 || pending}
+                onChange={e => {
+                  const id = Number(e.target.value);
+                  setExcluded(prev => {
+                    const prior = prev[s.key] ?? [];
+                    return prior.length < 2 && !prior.includes(id) ? { ...prev, [s.key]: [...prior, id] } : prev;
+                  });
+                }}><option value="" disabled>Выбрать фильм</option>
+                {visible.filter(m => m.movie.id !== choice?.id).map(m => <option key={m.movie.id} value={m.movie.id}>{m.movie.title}</option>)}
+              </select></label>
+            {ids.map(id => <button className="subtle" key={id}
+              onClick={() => setExcluded(prev => ({ ...prev, [s.key]: prev[s.key].filter(v => v !== id) }))}>
+              Вернуть «{matches.find(m => m.movie.id === id)?.movie.title}»</button>)}
+          </div>;
+        })}
+      </details>}
+      {visible.length ? <div className="duo-matches-grid">{visible.map(match =>
+        <MatchCard key={match.movie.id} match={match} names={names} select={() => { setError(""); setCandidate(match.movie); }} />)}</div>
+        : <Empty title="Общих вариантов не нашлось">Измените любимые фильмы, время или исключения.</Empty>}
+    </section>}
+    {linking && <ConnectProfile username={username} expected={seats.find(s => s.key === linking)?.expected} connect={connect} close={() => setLinking(undefined)} />}
+    {candidate && <Modal title="Выбрать фильм для просмотра?" close={() => { if (!pending) setCandidate(undefined); }}>
+      <div className="modal-body"><div className="duo-match-movie"><Poster movie={candidate} /><div>
+        <h3>{candidate.title}</h3><p>{[candidate.year, duration(candidate.runtime)].filter(Boolean).join(" · ")}</p>
+      </div></div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="actions"><button disabled={pending} className="button accent" onClick={() => confirm(candidate)}>Подтвердить выбор</button>
+          <button disabled={pending} className="button" onClick={() => { setCandidate(undefined); open(candidate); }}>Подробнее о фильме</button></div>
+      </div>
+    </Modal>}
+  </div>;
 }

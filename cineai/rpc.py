@@ -67,6 +67,10 @@ def dispatch(service, method, params):
     if method == "duo":
         from cineai.duo import suggest
         return suggest(**params)
+    if method in {"duo_connect", "duo_group", "duo_choose", "duo_vote"}:
+        from cineai.duo import connect, suggest_group, choose, vote
+        return {"duo_connect": connect, "duo_group": suggest_group,
+                "duo_choose": choose, "duo_vote": vote}[method](service, **params)
     if method in {"catalog", "detail", "recommendations", "onboarding_movies", "onboarding_next", "profile", "tonight"}:
         return getattr(service, method)(**params)
     if method in {"onboard", "onboard_swipes", "login", "register", "logout", "rate", "toggle_watch",

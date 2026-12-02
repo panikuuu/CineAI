@@ -23,6 +23,7 @@ from cineai.film_metadata import film_facets
 from cineai.discovery import browse_weights, remember
 from cineai.paths import DATA
 from cineai.ratings import UNSET, rating_values, upsert_rating
+from cineai.title_search import alternatives, corrected_priority, fold
 
 
 MOODS = {
@@ -55,6 +56,7 @@ def digest(token):
 
 class Service:
     def __init__(self, storage):
+        self.evening_profiles = {}
         self.guest_history = []
         self.token_file = Path(storage) / "session"
         self.user = None
@@ -90,10 +92,14 @@ class Service:
         self._start_session(user)
 
     def login(self, username, password):
+        self._start_session(self.authenticate(username, password))
+
+    @staticmethod
+    def authenticate(username, password):
         user = User.query.filter_by(login_key=username.strip().casefold()).first()
         if not user or not check_password_hash(user.password_hash, password):
             raise ValueError("Проверьте имя и пароль.")
-        self._start_session(user)
+        return user
 
     def _start_session(self, user):
         self.logout()
@@ -104,6 +110,7 @@ class Service:
         self.user = user
 
     def logout(self):
+        self.evening_profiles.clear()
         if self.token_file.exists():
             LoginSession.query.filter_by(token_hash=digest(self.token_file.read_text())).delete()
             db.session.commit()
@@ -140,30 +147,38 @@ class Service:
     def _search_rows(self):
         russian = russian_catalogue_ids()
         return [
-            (movie, (movie.title.casefold(), (movie.original_title or "").casefold()),
-             ((movie.cast or "") + "|" + (movie.director or "")).casefold(),
+            (movie, (fold(movie.title), fold(movie.original_title or "")),
+             fold((movie.cast or "") + "|" + (movie.director or "")),
              frozenset((movie.genres or "").split("|")) | frozenset(film_facets(movie)) |
              ({RUSSIAN_SECTION} if movie.id in russian else set()))
             for movie in self._catalogue()
         ]
 
     def catalog(self, q="", genre="", year="", min_rating="", page=1, year_from="", year_to=""):
-        query = q.strip().casefold()
+        query = fold(q)
+        variants = alternatives(q) if query else ()
         selected = set(genre if isinstance(genre, (list, set, tuple)) else [genre]) - {""}
         rows = self._search_rows()
         genres = sorted({g for _, _, _, tags in rows for g in tags if g})
         lower, upper = int(year or year_from or 0), int(year or year_to or 9999)
         minimum = float(min_rating or 0)
-        matches = []
+        matches, fallback = [], []
         for movie, titles, credits, tags in rows:
             if not selected.issubset(tags) or not lower <= (movie.year or 0) <= upper or (movie.rating or 0) < minimum:
                 continue
             if (query and not any(query in title for title in titles) and query not in credits
-                    and not any(query == tag.casefold() for tag in tags)):
+                    and not any(query == fold(tag) for tag in tags)):
+                if len(query) >= 2:
+                    fallback.append((movie, titles))
                 continue
             priority = (0 if query in titles else 1 if any(t.startswith(query) for t in titles)
                         else 2 if any(query in t for t in titles) else 3)
             matches.append((priority, movie))
+        if query and not matches:
+            for movie, titles in fallback:
+                priority = corrected_priority(query, variants, titles)
+                if priority is not None:
+                    matches.append((priority, movie))
         if query:
             matches.sort(key=lambda pair: pair[0])
         pages = max(1, (len(matches)+23)//24)

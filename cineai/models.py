@@ -54,6 +54,14 @@ class LoginSession(db.Model):
     user_id = db.Column(db.ForeignKey("user.id"), nullable=False)
 
 
+class EveningVote(db.Model):
+    lineup = db.Column(db.Text, primary_key=True)
+    movie_id = db.Column(db.ForeignKey("movie.id"), primary_key=True)
+    user_id = db.Column(db.ForeignKey("user.id"), primary_key=True)
+    value = db.Column(db.Integer, nullable=False, default=0)
+    __table_args__ = (db.CheckConstraint("value between -1 and 1"),)
+
+
 class RecentView(db.Model):
     user_id = db.Column(db.ForeignKey("user.id"), primary_key=True)
     movie_id = db.Column(db.ForeignKey("movie.id"), primary_key=True)
