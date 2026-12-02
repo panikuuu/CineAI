@@ -13,12 +13,14 @@ MOVIE_FIELDS = ("id", "title", "original_title", "year", "genres", "director", "
 
 
 def user_state(service):
+    ratings = service.rating_records()
     return {
         "username": service.username,
         "needs_onboarding": service.needs_onboarding,
         "watch_ids": sorted(service.watch_ids),
         "favorite_ids": sorted(service.favorite_ids),
-        "ratings": service.user_ratings,
+        "ratings": {row.movie_id: row.value for row in ratings},
+        "rating_details": {row.movie_id: {"total": row.personal_score, "criteria": row.criteria} for row in ratings},
         "seen_ids": sorted(service.seen_ids),
         "less_ids": sorted(service.less_ids),
     }

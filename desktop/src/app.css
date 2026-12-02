@@ -1042,36 +1042,6 @@ h1 {
 .detail-rating .rating {
   font-size: 17px;
 }
-.user-score {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 0;
-  margin: 17px 0 0;
-  border-block: 1px solid #343438;
-  font-size: 14px;
-}
-.user-score > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.user-score button {
-  border: 1px solid #414145;
-  border-radius: 7px;
-  background: #28282b;
-  height: 30px;
-  min-width: 29px;
-  padding: 0 6px;
-  font-size: 12px;
-}
-.user-score button:hover,
-.user-score button[aria-pressed="true"] {
-  background: var(--accent);
-  color: #221b15;
-  border-color: var(--accent);
-}
 .film-story {
   display: grid;
   grid-template-columns: minmax(0, 2.3fr) minmax(120px, 1fr);

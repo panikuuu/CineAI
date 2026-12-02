@@ -5,6 +5,7 @@ import { duration, parts, Poster, rating } from "./components";
 import { movieMedia, trailerStillUrl, type MovieMedia } from "./film-media";
 import TrailerPanel from "./TrailerPanel";
 import FilmFrames from "./FilmFrames";
+import { personalScore } from "./ratings";
 
 type Props = {
   movie: Movie;
@@ -13,6 +14,7 @@ type Props = {
   saved: boolean;
   planned: boolean;
   initialTrailer: boolean;
+  personalTotal?: number;
   close: () => void;
   step: (direction: number) => void;
   details: (movie: Movie) => void;
@@ -22,7 +24,7 @@ type Props = {
   recordTrailer: (movie: Movie) => void;
 };
 
-function FilmPreview({ movie, saved, planned, initialTrailer, details, save, plan, compare, recordTrailer }: Omit<Props, "position" | "total" | "close" | "step">) {
+function FilmPreview({ movie, saved, planned, initialTrailer, personalTotal, details, save, plan, compare, recordTrailer }: Omit<Props, "position" | "total" | "close" | "step">) {
   const [media, setMedia] = useState<MovieMedia>();
   const [failed, setFailed] = useState<string[]>([]);
   const [playing, setPlaying] = useState(initialTrailer);
@@ -51,6 +53,7 @@ function FilmPreview({ movie, saved, planned, initialTrailer, details, save, pla
       <div className="peek-copy">
         <h2 aria-live="polite">{movie.title}</h2>
         <p className="peek-meta">{[movie.year, duration(movie.runtime), movie.rating > 0 ? `★ ${rating(movie.rating)}` : null, ...parts(movie.genres).slice(0, 2)].filter(Boolean).join(" · ")}</p>
+        {personalTotal !== undefined && <p className="peek-meta">Ваша оценка · <b className="rating">{personalScore(personalTotal)}</b></p>}
         <p className="peek-synopsis">{synopsis || "Краткое описание пока недоступно."}</p>
         <div className="peek-actions">
           {media && <button type="button" className="button light" ref={play} aria-expanded={playing} onClick={() => {

@@ -33,8 +33,14 @@ class Rating(db.Model):
     user_id = db.Column(db.ForeignKey("user.id"), primary_key=True)
     movie_id = db.Column(db.ForeignKey("movie.id"), primary_key=True)
     value = db.Column(db.Integer, nullable=False)
+    criteria = db.Column(db.JSON(none_as_null=True))
+    mean_score = db.Column(db.Float)
     updated = db.Column(db.DateTime, nullable=False)
     __table_args__ = (db.CheckConstraint("value between 1 and 10"),)
+
+    @property
+    def personal_score(self):
+        return self.mean_score if self.mean_score is not None else self.value
 
 
 class Mark(db.Model):

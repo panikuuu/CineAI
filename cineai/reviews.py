@@ -10,8 +10,10 @@ from cineai.paths import DATA
 import numpy as np
 from sqlalchemy import and_
 from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.exc import SQLAlchemyError
 
 from cineai.models import Movie, Rating, Review, User, db
+from cineai.ratings import UNSET, rating_values, upsert_rating
 from cineai.recommender import get_index
 
 
@@ -25,7 +27,7 @@ def film_reviews(service, id):
     if type(id) is not int or not db.session.get(Movie, id):
         raise ValueError("Фильм не найден.")
     rows = (
-        db.session.query(Review, User.username, Rating.value)
+        db.session.query(Review, User.username, Rating.value, Rating.mean_score)
         .join(User, User.id == Review.user_id)
         .outerjoin(Rating, and_(Rating.user_id == Review.user_id, Rating.movie_id == Review.movie_id))
         .filter(Review.movie_id == id)
@@ -34,8 +36,9 @@ def film_reviews(service, id):
     )
     mine = None
     local = []
-    for review, username, value in rows:
-        item = {"author": username, "text": review.body, "rating": value, "spoiler": review.spoiler}
+    for review, username, value, total in rows:
+        item = {"author": username, "text": review.body, "rating": value, "spoiler": review.spoiler,
+                "personal_score": total if total is not None else value}
         if service.user and service.user.id == review.user_id:
             mine = item
         else:
@@ -46,24 +49,32 @@ def film_reviews(service, id):
             "source_url": f"https://www.imdb.com/title/{source['imdb']}/reviews/" if source else None}
 
 
-def save_review(service, id, body, score, spoiler=False):
+def save_review(service, id, body, score=UNSET, spoiler=False, *, criteria=UNSET):
     service._require()
     if type(id) is not int or not db.session.get(Movie, id):
         raise ValueError("Фильм не найден.")
     if not isinstance(body, str) or not 10 <= len(body.strip()) <= 2000:
         raise ValueError("Отзыв должен содержать от 10 до 2000 символов.")
-    if type(score) is not int or not 1 <= score <= 10 or type(spoiler) is not bool:
-        raise ValueError("Выберите оценку от 1 до 10.")
+    if type(spoiler) is not bool:
+        raise ValueError("Некорректная отметка о спойлерах.")
     keys = {"user_id": service.user.id, "movie_id": id}
-    updated = datetime.utcnow()
-    rating = {"value": score, "updated": updated}
-    review = {"body": body.strip(), "spoiler": spoiler, "updated": updated}
-    for model, values in ((Review, review), (Rating, rating)):
-        statement = insert(model).values(**keys, **values).on_conflict_do_update(
-            index_elements=["user_id", "movie_id"], set_=values,
-        )
+    rating = None
+    if score is not UNSET or criteria is not UNSET:
+        rating = rating_values(score, criteria)
+    elif db.session.get(Rating, (service.user.id, id)) is None:
+        raise ValueError("Оцените произведение по пяти критериям.")
+    review = {"body": body.strip(), "spoiler": spoiler, "updated": datetime.utcnow()}
+    statement = insert(Review).values(**keys, **review).on_conflict_do_update(
+        index_elements=[Review.user_id, Review.movie_id], set_=review,
+    )
+    try:
         db.session.execute(statement)
-    db.session.commit()
+        if rating is not None:
+            upsert_rating(**keys, values=rating, preserve_matching_score=criteria is UNSET)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        raise
     return film_reviews(service, id)
 
 

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { PersonalRating, RatingCriteria } from "./ratings";
 
 export interface Movie {
   id: number;
@@ -24,6 +25,7 @@ export interface UserState {
   watch_ids: number[];
   favorite_ids: number[];
   ratings: Record<string, number>;
+  rating_details: Partial<Record<string, PersonalRating>>;
   seen_ids: number[];
   less_ids: number[];
 }
@@ -70,6 +72,7 @@ type LocalReview = {
   author: string;
   text: string;
   rating: number | null;
+  personal_score: number | null;
   spoiler: boolean;
 };
 export type SeriesEntry = {
@@ -81,8 +84,9 @@ export type SeriesEntry = {
 export type Profile = {
   watchlist: Movie[];
   favorites: Movie[];
+  seen: Movie[];
   history: [Movie, number][];
-  stats: { count: number; average: number; genres: string[] };
+  stats: { count: number; average: number; personal_average: number; genres: string[] };
 };
 
 type Credentials = { username: string; password: string };
@@ -111,14 +115,14 @@ type Rpc = {
   login: [Credentials, UserState];
   register: [Credentials, UserState];
   logout: [undefined, UserState];
-  rate: [Selection & { score: number }, UserState];
+  rate: [Selection & { criteria: RatingCriteria }, UserState];
   toggle_watch: [Selection, UserState];
   toggle_favorite: [Selection, UserState];
   tonight: [{ mood: string; minutes: number }, [Movie, string][]];
   evening_query: [{ query: string }, { films: [Movie, string][]; interpreted: string }];
   film_reviews: [Selection, FilmReviews];
   save_review: [
-    Selection & { body: string; score: number; spoiler: boolean },
+    Selection & { body: string; criteria?: RatingCriteria; spoiler: boolean },
     { reviews: FilmReviews; user: UserState },
   ];
   delete_review: [Selection, { reviews: FilmReviews; user: UserState }];
