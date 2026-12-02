@@ -115,7 +115,7 @@ type Rpc = {
   login: [Credentials, UserState];
   register: [Credentials, UserState];
   logout: [undefined, UserState];
-  rate: [Selection & { criteria: RatingCriteria }, UserState];
+  rate: [Selection & ({ score: number; criteria?: never } | { criteria: RatingCriteria; score?: never }), UserState];
   toggle_watch: [Selection, UserState];
   toggle_favorite: [Selection, UserState];
   tonight: [{ mood: string; minutes: number }, [Movie, string][]];

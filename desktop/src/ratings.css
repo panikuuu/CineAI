@@ -21,6 +21,66 @@
   display: grid;
   gap: 8px;
 }
+.rating-mode-options,
+.quick-rating-options {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rating-mode-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.quick-rating-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(34px, 1fr));
+  gap: 4px;
+  max-inline-size: 424px;
+}
+.rating-option {
+  position: relative;
+}
+.rating-option input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+}
+.rating-option span {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #1d1c21;
+  color: var(--dim);
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 120ms, background-color 120ms, border-color 120ms;
+}
+.quick-rating-options .rating-option span {
+  padding-inline: 0;
+  font-variant-numeric: tabular-nums;
+}
+.rating-option:hover span {
+  color: var(--accent);
+}
+.rating-option input:checked + span {
+  border-color: var(--accent);
+  background: #30251d;
+  color: var(--accent);
+}
+.rating-option input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.rating-option input:disabled + span {
+  opacity: 0.65;
+  cursor: default;
+}
 .rating-sliders {
   --gold: #ebc27c;
   --track: #423a2e;
