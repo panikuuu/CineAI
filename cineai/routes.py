@@ -22,6 +22,7 @@ from cineai.franchises import SERIES, SERIES_BY_FILM, series_cards, series_timel
 from cineai.film_metadata import film_facets
 from cineai.discovery import browse_weights, remember
 from cineai.paths import DATA
+from cineai.ratings import UNSET, rating_values, upsert_rating
 
 
 MOODS = {
@@ -124,7 +125,12 @@ class Service:
 
     @property
     def user_ratings(self):
-        return {r.movie_id: r.value for r in Rating.query.filter_by(user_id=self.user.id)} if self.user else {}
+        return {r.movie_id: r.value for r in self.rating_records()}
+
+    def rating_records(self):
+        if not self.user:
+            return []
+        return Rating.query.filter_by(user_id=self.user.id).populate_existing().all()
 
     @lru_cache(maxsize=1)
     def _catalogue(self):
@@ -410,12 +416,11 @@ class Service:
         self.user.onboarded = True
         db.session.commit()
 
-    def rate(self, id, score):
+    def rate(self, id, score=UNSET, *, criteria=UNSET):
         self._require()
-        score = int(score)
-        if not 1 <= score <= 10 or not db.session.get(Movie, id):
-            raise ValueError("Выберите фильм и оценку от 1 до 10.")
-        db.session.merge(Rating(user_id=self.user.id, movie_id=id, value=score, updated=datetime.utcnow()))
+        if type(id) is not int or not db.session.get(Movie, id):
+            raise ValueError("Фильм не найден.")
+        upsert_rating(self.user.id, id, rating_values(score, criteria))
         db.session.commit()
 
     def _toggle(self, id, kind):
@@ -437,7 +442,8 @@ class Service:
 
     def profile(self):
         self._require()
-        rows = Rating.query.filter_by(user_id=self.user.id).order_by(Rating.updated.desc()).all()
+        rows = (Rating.query.filter_by(user_id=self.user.id).order_by(Rating.updated.desc())
+                .populate_existing().all())
         history = [(db.session.get(Movie, r.movie_id), r.value) for r in rows]
         genres = Counter()
         for movie, score in history:
@@ -446,5 +452,7 @@ class Service:
         def movies(ids):
             return Movie.query.filter(Movie.id.in_(ids)).order_by(Movie.title).all()
         return dict(history=history, watchlist=movies(self.watch_ids), favorites=movies(self.favorite_ids),
+                    seen=movies(self.seen_ids),
                     stats=dict(count=len(rows), average=round(sum(r.value for r in rows)/len(rows),1) if rows else 0,
+                               personal_average=round(sum(r.personal_score for r in rows) / len(rows), 1) if rows else 0,
                                genres=[g for g, _ in genres.most_common(3) if g]))

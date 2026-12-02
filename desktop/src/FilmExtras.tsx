@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { MessageSquare, Star } from "lucide-react";
 import {
   api,
@@ -6,6 +6,8 @@ import {
   type Movie,
   type UserState,
 } from "./client";
+import { RatingFields } from "./RatingFields";
+import { isCompleteRating, personalScore, type RatingDraft } from "./ratings";
 import "./film-extras.css";
 
 export function ReviewPanel({
@@ -19,12 +21,15 @@ export function ReviewPanel({
   onUpdate: (user: UserState) => void;
   login: () => void;
 }) {
+  const formId = useId();
   const [data, setData] = useState<FilmReviews>();
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [body, setBody] = useState("");
-  const [score, setScore] = useState(user.ratings[movie.id] ?? 0);
+  const saved = user.rating_details[movie.id];
+  const [draft, setDraft] = useState<RatingDraft | null>(null);
   const [spoiler, setSpoiler] = useState(false);
   useEffect(() => {
     let active = true;
@@ -33,7 +38,7 @@ export function ReviewPanel({
         if (active) setData(r);
       },
       () => {
-        if (active) setError("Отзывы сейчас недоступны.");
+        if (active) setLoadError("Отзывы сейчас недоступны.");
       },
     );
     return () => {
@@ -46,19 +51,24 @@ export function ReviewPanel({
       login();
       return;
     }
+    setError("");
     setBody(data?.mine?.text ?? "");
-    setScore(user.ratings[movie.id] ?? 0);
+    setDraft(saved ? null : {});
     setSpoiler(data?.mine?.spoiler ?? false);
     setOpen(true);
   };
+  const complete = draft ? isCompleteRating(draft) : !!saved;
   async function save(remove = false) {
+    if (pending || (!remove && (body.trim().length < 10 || !complete))) return;
+    const criteria = draft && isCompleteRating(draft) ? draft : undefined;
     setPending(true);
     setError("");
     try {
       const result = remove
         ? await api("delete_review", { id: movie.id })
-        : await api("save_review", { id: movie.id, body, score, spoiler });
+        : await api("save_review", { id: movie.id, body, criteria, spoiler });
       setData(result.reviews);
+      setLoadError("");
       onUpdate(result.user);
       setOpen(false);
     } catch (e) {
@@ -87,9 +97,10 @@ export function ReviewPanel({
             void save();
           }}
         >
-          <label>
+          <label htmlFor={`${formId}-body`}>
             Ваше мнение
             <textarea
+              id={`${formId}-body`}
               rows={4}
               minLength={10}
               maxLength={2000}
@@ -98,24 +109,21 @@ export function ReviewPanel({
               placeholder="Что тебе понравилось или помешало досмотреть?"
             />
           </label>
+          {saved && (
+            <div className="review-rating-summary">
+              <span>Ваша оценка · <b className="rating">{personalScore(saved.total)}</b></span>
+              {!saved.criteria && <span className="muted">Без разбивки по критериям</span>}
+              <button className="button" type="button" disabled={pending}
+                onClick={() => setDraft(draft ? null : saved.criteria ?? {})}>
+                {draft ? "Использовать сохранённую оценку" : "Изменить оценку"}
+              </button>
+            </div>
+          )}
+          {draft && <RatingFields draft={draft} onChange={setDraft} disabled={pending} />}
           <div className="review-actions">
-            <label>
-              Оценка
-              <select
-                required
-                value={score || ""}
-                onChange={(event) => setScore(Number(event.target.value))}
-              >
-                <option value="">Выбрать</option>
-                {Array.from({ length: 10 }, (_, i) => (
-                  <option key={i + 1} value={i + 1}>
-                    {i + 1} / 10
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="checkbox">
+            <label className="checkbox" htmlFor={`${formId}-spoiler`}>
               <input
+                id={`${formId}-spoiler`}
                 type="checkbox"
                 checked={spoiler}
                 onChange={(event) => setSpoiler(event.target.checked)}
@@ -123,10 +131,11 @@ export function ReviewPanel({
               Содержит спойлеры
             </label>
           </div>
+          {error && <p className="error" role="alert">{error}</p>}
           <div className="actions">
             <button
               className="button accent"
-              disabled={pending || body.trim().length < 10 || !score}
+              disabled={pending || body.trim().length < 10 || !complete}
               type="submit"
             >
               Сохранить отзыв
@@ -152,36 +161,38 @@ export function ReviewPanel({
           </div>
         </form>
       )}
-      {error && (
+      {loadError && (
         <p className="error" role="alert">
-          {error}
+          {loadError}
         </p>
       )}
       {!!local.length && (
         <div className="review-list">
-          {local.map((review, i) => (
-            <article key={review.author} className="review-entry">
-              <div>
-                <strong>
-                  {data?.mine && i === 0 ? "Ваш отзыв" : review.author}
-                </strong>
-                {review.rating && (
-                  <span className="rating">
-                    <Star size={13} />
-                    {review.rating} / 10
-                  </span>
-                )}
-              </div>
-              {review.spoiler ? (
-                <details>
-                  <summary>Показать отзыв со спойлерами</summary>
+          {local.map((review) => {
+            const own = review === data?.mine;
+            const total = own ? saved?.total ?? review.personal_score : review.personal_score;
+            return (
+              <article key={review.author} className="review-entry">
+                <div>
+                  <strong>{own ? "Ваш отзыв" : review.author}</strong>
+                  {total != null && (
+                    <span className="rating">
+                      <Star size={13} />
+                      {personalScore(total)}
+                    </span>
+                  )}
+                </div>
+                {review.spoiler ? (
+                  <details>
+                    <summary>Показать отзыв со спойлерами</summary>
+                    <p>{review.text}</p>
+                  </details>
+                ) : (
                   <p>{review.text}</p>
-                </details>
-              ) : (
-                <p>{review.text}</p>
-              )}
-            </article>
-          ))}
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
       {!!data?.external.length && (

@@ -31,12 +31,12 @@ def prepare(storage, progress):
     config_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else ROOT
     load_dotenv(os.environ.get("CINEAI_ENV", config_dir / ".env"))
     progress("Открываем каталог", .20)
-    from cineai.models import db
+    from cineai.ratings import initialize_database
     from cineai.seed import seed_catalog
 
     app = application(storage)
     with app.app_context():
-        db.create_all()
+        initialize_database()
         seed_catalog()
         progress("Готовим рекомендации", .58)
         from cineai.recommender import get_index

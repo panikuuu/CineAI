@@ -9,7 +9,6 @@ import {
 import {
   ArrowRight,
   ArrowUpRight,
-  Bookmark,
   ChevronLeft,
   ChevronRight,
   CircleUserRound,
@@ -59,6 +58,8 @@ import Spotlight from "./Spotlight";
 import HomeShelf from "./HomeShelf";
 import HomeDiscovery from "./HomeDiscovery";
 import { ReviewPanel } from "./FilmExtras";
+import { FilmRating } from "./FilmRating";
+import { personalScore, type PersonalRating } from "./ratings";
 import FilmFrames from "./FilmFrames";
 import FilmHeader from "./FilmHeader";
 import { movieMedia } from "./film-media";
@@ -81,6 +82,13 @@ type SearchFilters = {
   min_rating: string;
 };
 type Mark = "watch" | "favorite";
+const libraryTabs = {
+  watch: "Посмотреть позже",
+  favorites: "Избранное",
+  seen: "Просмотрено",
+  history: "История оценок",
+};
+type LibraryTab = keyof typeof libraryTabs;
 type Preview = { films: Movie[]; position: number; feedVersion: string; initialTrailer: boolean };
 const clean: SearchFilters = {
   genre: [],
@@ -546,23 +554,29 @@ function UserLibrary({
   cards,
   open,
   draw,
+  ratingDetails,
 }: {
   profile: Profile;
-  tab: "watch" | "favorites" | "history";
-  setTab: (t: "watch" | "favorites" | "history") => void;
+  tab: LibraryTab;
+  setTab: (t: LibraryTab) => void;
   cards: Cards;
   open: (m: Movie) => void;
   draw: () => void;
+  ratingDetails: Partial<Record<string, PersonalRating>>;
 }) {
-  const films = tab === "favorites" ? profile.favorites : profile.watchlist;
+  const films = {
+    watch: profile.watchlist,
+    favorites: profile.favorites,
+    seen: profile.seen,
+  };
   return (
     <>
       <div className="page-heading">
         <div>
           <h1>Моя коллекция</h1>
-          <p>Сохранённые фильмы и история оценок</p>
+          <p>Сохранённые и просмотренные фильмы, история оценок</p>
         </div>
-        {tab === "watch" && films.length > 0 && (
+        {tab === "watch" && films.watch.length > 0 && (
           <button className="button" onClick={draw}>
             <Dice5 size={17} />
             Что посмотреть?
@@ -570,9 +584,9 @@ function UserLibrary({
         )}
       </div>
       <div className="chips mood">
-        {(["watch", "favorites", "history"] as const).map((t, i) => (
+        {(Object.keys(libraryTabs) as LibraryTab[]).map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
-            {["Посмотреть позже", "Избранное", "История оценок"][i]}
+            {libraryTabs[t]}
           </button>
         ))}
       </div>
@@ -589,7 +603,7 @@ function UserLibrary({
                   </b>
                   <span className="rating">
                     <Star size={14} />
-                    {s} / 10
+                    {personalScore(ratingDetails[m.id]?.total ?? s)}
                   </span>
                 </button>
               ))}
@@ -601,12 +615,13 @@ function UserLibrary({
           )}
         </Section>
       ) : (
-        <Section
-          title={tab === "watch" ? "Посмотреть позже" : "Избранное"}
-          count={films.length}
-        >
-          {films.length ? (
-            cards(films)
+        <Section title={libraryTabs[tab]} count={films[tab].length}>
+          {films[tab].length ? (
+            cards(films[tab])
+          ) : tab === "seen" ? (
+            <Empty title="Пока нет просмотренных фильмов">
+              Нажмите «Уже смотрел» у фильма в рекомендациях.
+            </Empty>
           ) : (
             <Empty title="Список пока пуст">
               Сохраните фильм в каталоге, чтобы вернуться к нему позже.
@@ -623,7 +638,6 @@ function FilmDetail({
   close,
   user,
   mark,
-  rate,
   compare,
   open,
   person,
@@ -636,7 +650,6 @@ function FilmDetail({
   close: () => void;
   user: UserState;
   mark: (m: Movie, k: Mark) => void;
-  rate: (m: Movie, n: number) => void;
   compare: (m: Movie) => void;
   open: (m: Movie) => void;
   person: (q: string) => void;
@@ -701,21 +714,7 @@ function FilmDetail({
               </button>
             </div>
         </FilmHeader>
-        <div className="user-score">
-          <strong>Ваша оценка</strong>
-          <div>
-            {Array.from({ length: 10 }, (_, i) => (
-              <button
-                key={i}
-                aria-label={`Оценить на ${i + 1}`}
-                aria-pressed={user.ratings[movie.id] === i + 1}
-                onClick={() => rate(movie, i + 1)}
-              >
-                {i + 1}
-              </button>
-            ))}
-          </div>
-        </div>
+        <FilmRating id={movie.id} user={user} login={login} onUpdate={onUpdate} />
         <div className="film-story">
           <section>
             <h3>О фильме</h3>
@@ -928,7 +927,7 @@ export default function App() {
   const [suggest, setSuggest] = useState(false),
     [highlight, setHighlight] = useState(-1);
   const [mood, setMood] = useState(""),
-    [tab, setTab] = useState<"watch" | "favorites" | "history">("watch"),
+    [tab, setTab] = useState<LibraryTab>("watch"),
     [heroIndex, setHeroIndex] = useState(0);
   const [film, setFilm] = useState<Movie | null>(null),
     [account, setAccount] = useState(false),
@@ -1230,7 +1229,7 @@ export default function App() {
     updateUser(s);
     void refreshHome();
   }
-  async function mutate(movie: Movie, kind: Mark | "rate", score?: number) {
+  async function mutate(movie: Movie, kind: Mark) {
     if (!user?.username) {
       if (!film && !preview) open(movie);
       setAccount(true);
@@ -1239,23 +1238,16 @@ export default function App() {
     if (lock.current) return;
     lock.current = true;
     try {
-      const s =
-        kind === "rate"
-          ? await api("rate", { id: movie.id, score: score! })
-          : await api(kind === "watch" ? "toggle_watch" : "toggle_favorite", {
-              id: movie.id,
-            });
+      const s = await api(kind === "watch" ? "toggle_watch" : "toggle_favorite", { id: movie.id });
       updateUser(s);
       setToast(
-        kind === "rate"
-          ? "Оценка сохранена"
-          : kind === "watch"
-            ? s.watch_ids.includes(movie.id)
-              ? "Добавлено в «Посмотреть позже»"
-              : "Удалено из списка"
-            : s.favorite_ids.includes(movie.id)
-              ? "Добавлено в избранное"
-              : "Удалено из избранного",
+        kind === "watch"
+          ? s.watch_ids.includes(movie.id)
+            ? "Добавлено в «Посмотреть позже»"
+            : "Удалено из списка"
+          : s.favorite_ids.includes(movie.id)
+            ? "Добавлено в избранное"
+            : "Удалено из избранного",
       );
     } catch (e) {
       setToast(message(e));
@@ -1517,17 +1509,6 @@ export default function App() {
             title="На вечер" onClick={() => setQueue(true)}>
             <Clapperboard size={17} /><span>На вечер</span>{plan.films.length > 0 && <b>{plan.films.length}</b>}
           </button>
-          <button
-            className="top-collection"
-            onClick={() => {
-              setTab("watch");
-              go("library");
-            }}
-            title="Посмотреть позже"
-          >
-            <Bookmark size={17} />
-            <span>Посмотреть позже</span>
-          </button>
         </header>
         <main ref={main} className="main-scroll">
           <div className="page" key={page}>
@@ -1657,6 +1638,7 @@ export default function App() {
                     cards={cards}
                     open={open}
                     draw={() => setEvening(true)}
+                    ratingDetails={user.rating_details}
                   />
                 )))}
             {page === "duo" && <Duo open={open} />}
@@ -1694,7 +1676,7 @@ export default function App() {
                       </div>
                       <div>
                         <small>Средняя оценка</small>
-                        <b>{rating(profile.data.stats.average)}</b>
+                        <b>{profile.data.stats.count ? personalScore(profile.data.stats.personal_average) : "—"}</b>
                       </div>
                       <div>
                         <small>Любимые жанры</small>
@@ -1729,7 +1711,7 @@ export default function App() {
                           new Map(
                             profile.data.history.map(([m, s]) => [
                               m.id,
-                              `Ваша оценка: ${s} из 10`,
+                              `Ваша оценка · ${personalScore(user.rating_details[m.id]?.total ?? s)}`,
                             ]),
                           ),
                         )
@@ -1744,6 +1726,7 @@ export default function App() {
       </div>
       {preview && previewMovie && !film && !account && !queue && !user.needs_onboarding && (
         <QuickFilm movie={previewMovie} position={preview.position} total={preview.films.length} initialTrailer={preview.initialTrailer}
+          personalTotal={user.rating_details[previewMovie.id]?.total}
           saved={user.watch_ids.includes(previewMovie.id)} planned={plan.films.some((item) => item.id === previewMovie.id)}
           close={closePreview} step={stepPreview} details={showDetails}
           save={(movie) => void mutate(movie, "watch")} plan={toggleTonight} compare={addCompare}
@@ -1757,7 +1740,6 @@ export default function App() {
           close={() => setFilm(null)}
           user={user}
           mark={(m, k) => void mutate(m, k)}
-          rate={(m, n) => void mutate(m, "rate", n)}
           compare={addCompare}
           open={showDetails}
           person={(q) => showSearch(q, clean)}

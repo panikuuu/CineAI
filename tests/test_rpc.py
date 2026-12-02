@@ -66,6 +66,7 @@ class RpcTests(unittest.TestCase):
             self.assertEqual(fav["result"]["favorite_ids"], [603])
             self.assertEqual(rated["result"]["ratings"], {"603": 9})
             self.assertEqual(profile["result"]["stats"]["count"], 1)
+            self.assertEqual(profile["result"]["seen"], [])
             self.assertTrue(recs["result"]["for_you"])
             self.assertTrue(recs["result"]["series"])
             self.assertEqual(home["result"]["home"]["recent"][0]["id"], 27205)
@@ -77,13 +78,15 @@ class RpcTests(unittest.TestCase):
             self.assertIn("Драма", first["facets"])
             self.assertEqual(set(second["metrics"]), {"depth", "action", "tension", "relationships"})
 
-            restored, guest, signed_in, fit, marked_seen, suggestions, undone, duo, tonight = run_batch([
+            restored, guest, signed_in, fit, marked_seen, suggestions, seen_profile, undone, cleared, duo, tonight = run_batch([
                 req(15, "bootstrap"), req(16, "logout"),
                 req(17, "login", username="Киноман", password="кино-пароль"),
                 req(18, "compare_fit", ids=[27205, 157336]),
                 req(19, "feedback", id=157336, kind="seen"),
                 req(20, "recommendations", mood=""),
+                req(27, "profile"),
                 req(21, "feedback", id=157336, kind="seen", active=False),
+                req(28, "profile"),
                 req(22, "duo", likes_a=[27205, 157336], likes_b=[603, 155], max_runtime=120),
                 req(23, "tonight", mood="Лёгкое", minutes=90),
             ])
@@ -93,8 +96,10 @@ class RpcTests(unittest.TestCase):
 
             self.assertEqual([row["id"] for row in fit["result"]], [27205, 157336])
             self.assertEqual(marked_seen["result"]["seen_ids"], [157336])
+            self.assertEqual([movie["id"] for movie in seen_profile["result"]["seen"]], [157336])
             self.assertNotIn(157336, [movie["id"] for movie, _ in suggestions["result"]["for_you"]])
             self.assertEqual(undone["result"]["seen_ids"], [])
+            self.assertEqual(cleared["result"]["seen"], [])
             self.assertTrue(duo["result"])
             for row in duo["result"]:
                 self.assertTrue(row["reason_a"] and row["reason_b"])
@@ -105,3 +110,35 @@ class RpcTests(unittest.TestCase):
                 self.assertNotIn(movie["id"], {27205, 13, 550, 603})
                 self.assertLessEqual(movie["runtime"], 90)
                 self.assertTrue(reason)
+
+            criteria = dict(story=8, acting=7, direction=9, visual_sound=6, atmosphere=8)
+            final = dict(story=10, acting=10, direction=10, visual_sound=10, atmosphere=10)
+            review = "Рецензия на научную фантастику"
+            invalid, new_rating, existing, edited, new_review, profile = run_batch([
+                req(29, "save_review", id=157336, body=review, criteria={**criteria, "acting": True}),
+                req(30, "rate", id=157336, criteria=criteria),
+                req(31, "save_review", id=157336, body=review),
+                req(32, "save_review", id=157336, body=review + " и её персонажей", spoiler=True),
+                req(33, "save_review", id=155, body=review, criteria=final),
+                req(34, "profile"),
+            ])
+            self.assertIn("error", invalid)
+            self.assertEqual(new_rating["result"]["ratings"]["157336"], 8)
+            self.assertEqual(new_rating["result"]["rating_details"]["157336"], {"total": 7.6, "criteria": criteria})
+            self.assertEqual(existing["result"]["reviews"]["mine"]["personal_score"], 7.6)
+            self.assertTrue(edited["result"]["reviews"]["mine"]["spoiler"])
+            self.assertEqual(edited["result"]["user"]["rating_details"], new_rating["result"]["rating_details"])
+            self.assertEqual(new_review["result"]["reviews"]["mine"]["personal_score"], 10)
+            self.assertEqual(profile["result"]["stats"]["personal_average"], 8.9)
+
+            restored, rerated, reviews, deleted, profile = run_batch([
+                req(35, "bootstrap"), req(36, "rate", id=157336, criteria=final),
+                req(37, "film_reviews", id=157336), req(38, "delete_review", id=157336),
+                req(39, "profile"),
+            ])
+            self.assertEqual(restored["result"]["user"]["rating_details"]["157336"]["criteria"], criteria)
+            self.assertEqual(rerated["result"]["rating_details"]["157336"], {"total": 10, "criteria": final})
+            self.assertEqual(reviews["result"]["mine"]["personal_score"], 10)
+            self.assertIsNone(deleted["result"]["reviews"]["mine"])
+            self.assertEqual(deleted["result"]["user"]["ratings"]["157336"], 10)
+            self.assertEqual([movie["id"] for movie, _ in profile["result"]["history"]].count(157336), 1)
