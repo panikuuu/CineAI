@@ -5,6 +5,7 @@ import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 from sqlalchemy.dialects.sqlite import insert
 
+from cineai.film_metadata import film_facets
 from cineai.models import db, EveningVote, Mark, Movie, Rating
 from cineai.recommender import get_index, movie_lookup, parts
 
@@ -32,7 +33,7 @@ def explain(candidate, favourite):
 
 
 def favourites(user_id):
-    score = db.func.coalesce(Rating.mean_score, Rating.value)
+    score = Rating.personal_score
     return [movie_id for (movie_id,) in db.session.query(Rating.movie_id)
             .filter(Rating.user_id == user_id, score >= 8)
             .order_by(score.desc(), Rating.updated.desc(), Rating.movie_id).limit(5)]
@@ -104,7 +105,7 @@ def vote(service, tokens, voter, movie_id, value):
     db.session.commit()
 
 
-def suggest_group(service, viewers, max_runtime=0, watched="all"):
+def suggest_group(service, viewers, max_runtime=0, watched="all", avoid_genres=None):
     index = get_index()
     if index is None:
         return []
@@ -131,12 +132,16 @@ def suggest_group(service, viewers, max_runtime=0, watched="all"):
             histories[seat].add(row.movie_id)
     blocked = (set.intersection(*histories) if watched == "all" else
                set.union(*histories) if watched == "any" else set())
-    return rank(index, anchors, max_runtime, blocked | manual_picks, adjustments)
+    return rank(index, anchors, max_runtime, blocked | manual_picks, adjustments, avoid_genres)
 
 
-def rank(index, anchors, max_runtime, blocked, adjustments):
+def rank(index, anchors, max_runtime, blocked, adjustments, avoid_genres=None):
     if type(max_runtime) is not int or not 0 <= max_runtime <= 600:
         raise ValueError("Укажите длительность в минутах от 1 до 600 или выберите любой хронометраж.")
+    if avoid_genres is not None and (not isinstance(avoid_genres, list) or len(avoid_genres) > 30
+                                    or any(not isinstance(genre, str) or not genre.strip() or len(genre) > 60
+                                           for genre in avoid_genres)):
+        raise ValueError("Укажите список жанров, которые хотите исключить.")
     nearest, scores = [], []
     for likes, votes in zip(anchors, adjustments):
         positions = [index.positions[i] for i in likes]
@@ -155,6 +160,10 @@ def rank(index, anchors, max_runtime, blocked, adjustments):
     if max_runtime:
         eligible = {movie_id for (movie_id,) in Movie.query.with_entities(Movie.id)
                     .filter(Movie.runtime > 0, Movie.runtime <= max_runtime)} - blocked
+    avoided = {genre.strip().casefold() for genre in avoid_genres or ()}
+    if avoided:
+        eligible.difference_update(movie.id for movie in index.movies if movie.id in eligible
+                                   and avoided.intersection(g.casefold() for g in (*parts(movie.genres), *film_facets(movie))))
 
     order = np.lexsort((index.ids, -index.bayes, -balanced))
     ranked = [pos for pos in order if index.ids[pos] in eligible and weakest[pos] > 0][:12]
@@ -168,10 +177,10 @@ def rank(index, anchors, max_runtime, blocked, adjustments):
     ]
 
 
-def suggest(likes_a, likes_b, max_runtime=0):
+def suggest(likes_a, likes_b, max_runtime=0, avoid_genres=None):
     index = get_index()
     if index is None:
         return []
     anchors = [selected_ids(likes, index.positions) for likes in (likes_a, likes_b)]
     return [dict(movie=item["movie"], reason_a=item["reasons"][0], reason_b=item["reasons"][1])
-            for item in rank(index, anchors, max_runtime, set(anchors[0] + anchors[1]), [{}, {}])]
+            for item in rank(index, anchors, max_runtime, set(anchors[0] + anchors[1]), [{}, {}], avoid_genres)]

@@ -157,3 +157,22 @@ class RpcTests(unittest.TestCase):
             self.assertIsNone(deleted["result"]["reviews"]["mine"])
             self.assertEqual(deleted["result"]["user"]["ratings"]["157336"], 8)
             self.assertEqual([movie["id"] for movie, _ in profile["result"]["history"]].count(157336), 1)
+
+            detailed, both, revised_impression, invalid_mode, saved_review = run_batch([
+                req(42, "rate", id=157336, criteria=criteria, mode="breakdown"),
+                req(43, "rate", id=157336, criteria=revised, mode="breakdown"),
+                req(44, "rate", id=157336, score=9, mode="impression"),
+                req(45, "rate", id=157336, score=3, mode="breakdown"),
+                req(46, "save_review", id=157336, body=review, criteria=criteria),
+            ])
+            self.assertEqual(detailed["result"]["rating_details"]["157336"],
+                             {"total": 8, "score": 8, "criteria": criteria})
+            self.assertEqual(both["result"]["rating_details"]["157336"],
+                             {"total": 8, "score": 8, "criteria": revised})
+            self.assertEqual(revised_impression["result"]["ratings"]["157336"], 9)
+            self.assertEqual(revised_impression["result"]["rating_details"]["157336"],
+                             {"total": 9, "score": 9, "criteria": revised})
+            self.assertIn("error", invalid_mode)
+            self.assertEqual(saved_review["result"]["reviews"]["mine"]["personal_score"], 9)
+            self.assertEqual(saved_review["result"]["user"]["rating_details"]["157336"],
+                             {"total": 9, "score": 9, "criteria": criteria})

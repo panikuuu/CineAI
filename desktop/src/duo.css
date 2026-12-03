@@ -84,6 +84,157 @@
   color: var(--dim);
 }
 
+.duo-exclusions {
+  margin-top: 15px;
+  font-size: 0.83rem;
+  color: var(--dim);
+}
+
+.duo-exclusions summary,
+.duo-blind-alternatives summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.duo-exclusions summary:focus-visible,
+.duo-blind-alternatives summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.duo-exclusions .chips {
+  margin-top: 8px;
+}
+
+.duo-start-actions,
+.duo-blind-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.duo-blind {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.duo-blind-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.duo-blind-header h2 {
+  font-size: 1.1rem;
+}
+
+.duo-blind-handoff,
+.duo-blind-panel {
+  display: grid;
+  gap: 18px;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--duo-edge);
+  border-radius: 18px;
+  background: #1b1b1e;
+}
+
+.duo-blind-handoff {
+  min-height: 255px;
+  place-items: center;
+  align-content: center;
+  text-align: center;
+}
+
+.duo-blind-handoff > svg {
+  color: var(--accent);
+}
+
+.duo-blind-handoff p,
+.duo-blind-result > p {
+  max-width: 45ch;
+  margin-top: 6px;
+  color: var(--dim);
+  font-size: 0.93rem;
+  line-height: 1.5;
+}
+
+.duo-blind-progress {
+  display: grid;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 0.84rem;
+}
+
+.duo-blind-progress progress {
+  width: 100%;
+  height: 4px;
+  border: 0;
+  appearance: none;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--line);
+}
+
+.duo-blind-progress progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.duo-blind-progress progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.duo-blind-film {
+  display: grid;
+  grid-template-columns: minmax(74px, 24%) minmax(0, 1fr);
+  gap: clamp(12px, 3vw, 24px);
+  align-items: center;
+}
+
+.duo-blind-film .poster {
+  border-radius: 11px;
+  aspect-ratio: 2 / 3;
+}
+
+.duo-blind-title h2 {
+  max-width: 25ch;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.25rem, 3.2vw, 2rem);
+  line-height: 1.14;
+}
+
+.duo-blind-meta {
+  margin-top: 8px;
+  color: var(--dim);
+  font-size: 0.86rem;
+}
+
+.duo-blind-overview {
+  max-width: 47ch;
+  margin-top: 10px;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.duo-blind-actions > button {
+  min-height: 42px;
+}
+
+.duo-blind-alternatives {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.duo-blind-alternatives ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+
 .duo-search:focus-within {
   border-color: var(--accent);
 }
@@ -198,6 +349,23 @@
   border: 0;
   margin: 0;
   padding: 0;
+}
+.duo-submit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.duo-genre-options {
+  margin-block: 0 10px;
+}
+.duo-genre-options summary {
+  width: fit-content;
+  color: var(--dim);
+  font-size: .85rem;
+  cursor: pointer;
+}
+.duo-genre-options .chips {
+  margin-top: 8px;
 }
 
 .duo-controls legend {

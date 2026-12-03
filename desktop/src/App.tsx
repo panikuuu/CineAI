@@ -16,6 +16,7 @@ import {
   Clapperboard,
   Compass,
   Dice5,
+  Download,
   House,
   Library,
   ListFilter,
@@ -70,6 +71,7 @@ import FranchiseTimeline from "./FranchiseTimeline";
 import Duo from "./Duo";
 import SwipeOnboarding from "./SwipeOnboarding";
 import QuickFilm from "./QuickFilm";
+import LetterboxdImport from "./LetterboxdImport";
 import EveningQueue, { TonightChoice } from "./EveningQueue";
 import { MovieActions, type OpenMovie } from "./movie-actions";
 import { useEvening } from "./use-evening";
@@ -91,7 +93,7 @@ const libraryTabs = {
   history: "История оценок",
 };
 type LibraryTab = keyof typeof libraryTabs;
-type Preview = { films: Movie[]; position: number; feedVersion: string; initialTrailer: boolean };
+type Preview = { films: Movie[]; position: number; feedVersion: string; initialTrailer: boolean; reasons?: ReadonlyMap<number, string> };
 const popularGenres = [
   "Драма", "Комедия", "Боевик", "Триллер",
   "Фантастика", "Приключения", "Детектив", "Ужасы",
@@ -950,6 +952,7 @@ export default function App() {
     [account, setAccount] = useState(false),
     [evening, setEvening] = useState(false);
   const [preview, setPreview] = useState<Preview>();
+  const [importRatings, setImportRatings] = useState(false);
   const [queue, setQueue] = useState(false);
   const previewSource = useRef<HTMLElement | null>(null);
   const { plan, apply: applyEvening } = useEvening(user?.username);
@@ -957,6 +960,7 @@ export default function App() {
   const previewMovie = preview?.films[preview.position];
   const [compare, setCompare] = useState<Movie[]>([]),
     [replace, setReplace] = useState<Movie | null>(null),
+    [replaceTonight, setReplaceTonight] = useState<Movie | null>(null),
     [version, setVersion] = useState(0);
   const [browsing, setBrowsing] = useState(0);
   const feedVersion = `${version}/${browsing}`;
@@ -1126,11 +1130,11 @@ export default function App() {
       })
       .catch((e) => setToast(message(e)));
   }
-  function openPreview(movie: Movie, list: readonly Movie[] = [], initialTrailer = false, origin?: HTMLElement) {
+  function openPreview(movie: Movie, list: readonly Movie[] = [], initialTrailer = false, origin?: HTMLElement, reasons?: ReadonlyMap<number, string>) {
     const available = [...new Map(list.map((item) => [item.id, item])).values()];
     const index = available.findIndex((item) => item.id === movie.id);
     previewSource.current = origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    setPreview({ films: index < 0 ? [movie] : available, position: Math.max(index, 0), feedVersion: shownFeed, initialTrailer });
+    setPreview({ films: index < 0 ? [movie] : available, position: Math.max(index, 0), feedVersion: shownFeed, initialTrailer, reasons });
     setFilm(null);
     setQueue(false);
     setSuggest(false);
@@ -1138,7 +1142,7 @@ export default function App() {
     setEvening(false);
     if (previewMovie?.id !== movie.id) recordOpened(movie);
   }
-  const open: OpenMovie = (movie, list, origin) => openPreview(movie, list, false, origin);
+  const open: OpenMovie = (movie, list, origin, reasons) => openPreview(movie, list, false, origin, reasons);
   function showDetails(movie: Movie) {
     setFilm(movie);
     if (preview?.initialTrailer) setPreview({ ...preview, initialTrailer: false });
@@ -1209,9 +1213,9 @@ export default function App() {
     setComparePicking(false);
     go("compare");
   }
-  const selectFilm: OpenMovie = (movie, list, origin) => {
+  const selectFilm: OpenMovie = (movie, list, origin, reasons) => {
     if (comparePicking && page === "search") addCompare(movie);
-    else open(movie, list, origin);
+    else open(movie, list, origin, reasons);
   };
   function toggleTonight(movie: Movie) {
     const added = !plan.films.some((item) => item.id === movie.id);
@@ -1219,7 +1223,10 @@ export default function App() {
     else setToast("В списке уже три фильма. Уберите один, чтобы добавить новый.");
   }
   function chooseTonight(movie: Movie) {
-    if (!applyEvening({ type: "choose", id: movie.id })) return;
+    if (!applyEvening({ type: "chooseNew", movie })) {
+      setReplaceTonight(movie);
+      return;
+    }
     setQueue(false);
     setPreview(undefined);
     setToast(`Сегодня смотрим «${movie.title}»`);
@@ -1313,7 +1320,7 @@ export default function App() {
         <MovieCard
           key={m.id}
           movie={m}
-          open={(movie) => selectFilm(movie, movies)}
+          open={(movie) => selectFilm(movie, movies, undefined, page === "profile" || page === "library" ? undefined : reasons)}
           eager={i < 6}
           save={(m) => void mutate(m, "watch")}
           marked={user?.watch_ids.includes(m.id)}
@@ -1680,10 +1687,14 @@ export default function App() {
                         <h1>{user.username}</h1>
                         <p>Мой профиль</p>
                       </div>
-                      <button className="button" onClick={logout}>
-                        <LogOut size={16} />
-                        Выйти
-                      </button>
+                      <div className="actions">
+                        <button type="button" className="button" onClick={() => setImportRatings(true)}>
+                          <Download size={16} /> Импорт из Letterboxd
+                        </button>
+                        <button type="button" className="button" onClick={logout}>
+                          <LogOut size={16} /> Выйти
+                        </button>
+                      </div>
                     </div>
                     <div className="stats">
                       <div>
@@ -1739,15 +1750,16 @@ export default function App() {
                 )))}
           </div>
           <div className="page" hidden={page !== "duo"}>
-            <Duo key={JSON.stringify(user.username)} active={page === "duo"} username={user.username} open={open} />
+            <Duo key={JSON.stringify(user.username)} active={page === "duo"} username={user.username} open={open} choose={chooseTonight} />
           </div>
         </main>
       </div>
       {preview && previewMovie && !film && !account && !queue && !user.needs_onboarding && (
         <QuickFilm movie={previewMovie} position={preview.position} total={preview.films.length} initialTrailer={preview.initialTrailer}
-          personalTotal={user.rating_details[previewMovie.id]?.total}
+          user={user} login={() => setAccount(true)} onUpdate={updateUser}
+          reason={preview.reasons?.get(previewMovie.id)}
           saved={user.watch_ids.includes(previewMovie.id)} planned={plan.films.some((item) => item.id === previewMovie.id)}
-          close={closePreview} step={stepPreview} rate={showDetails}
+          close={closePreview} step={stepPreview} details={showDetails}
           save={(movie) => void mutate(movie, "watch")} plan={toggleTonight} compare={addCompare}
           recordTrailer={(movie) => recordInterest({ kind: "trailer", value: movie.id })} />
       )}
@@ -1771,6 +1783,7 @@ export default function App() {
       {account && (
         <Account close={() => setAccount(false)} complete={completeAuth} />
       )}
+      {importRatings && user.username && <LetterboxdImport close={() => setImportRatings(false)} onUpdate={updateUser} />}
       {!account && user.needs_onboarding && (
         <SwipeOnboarding
           complete={(s) => {
@@ -1809,6 +1822,22 @@ export default function App() {
           close={() => setEvening(false)}
           open={open}
         />
+      )}
+      {replaceTonight && (
+        <Modal title="В списке уже три фильма" close={() => setReplaceTonight(null)}>
+          <div className="modal-body form">
+            <p>Какой фильм заменить на «{replaceTonight.title}»?</p>
+            {plan.films.map((movie) => (
+              <button key={movie.id} type="button" className="button" onClick={() => {
+                if (!applyEvening({ type: "chooseNew", movie: replaceTonight, replaceId: movie.id })) return;
+                setReplaceTonight(null);
+                setQueue(false);
+                setPreview(undefined);
+                setToast(`Сегодня смотрим «${replaceTonight.title}»`);
+              }}>{movie.title}</button>
+            ))}
+          </div>
+        </Modal>
       )}
       {toast && (
         <div className="toast" role="status">

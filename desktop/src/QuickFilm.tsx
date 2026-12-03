@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Check, ChevronLeft, ChevronRight, PanelsTopLeft, Play, Plus, Star, X } from "lucide-react";
-import { artwork, type Movie } from "./client";
+import { Bookmark, Check, ChevronLeft, ChevronRight, PanelsTopLeft, Play, Plus, X } from "lucide-react";
+import { artwork, type Movie, type UserState } from "./client";
 import { duration, parts, Poster, rating } from "./components";
 import { movieMedia, trailerStillUrl, type MovieMedia } from "./film-media";
 import TrailerPanel from "./TrailerPanel";
 import FilmFrames from "./FilmFrames";
-import { personalScore } from "./ratings";
+import { FilmRating } from "./FilmRating";
 
 type Props = {
   movie: Movie;
@@ -14,17 +14,20 @@ type Props = {
   saved: boolean;
   planned: boolean;
   initialTrailer: boolean;
-  personalTotal?: number;
+  reason?: string;
+  user: UserState;
+  login: () => void;
+  onUpdate: (user: UserState) => void;
   close: () => void;
   step: (direction: number) => void;
-  rate: (movie: Movie) => void;
+  details: (movie: Movie) => void;
   save: (movie: Movie) => void;
   plan: (movie: Movie) => void;
   compare: (movie: Movie) => void;
   recordTrailer: (movie: Movie) => void;
 };
 
-function FilmPreview({ movie, saved, planned, initialTrailer, personalTotal, rate, save, plan, compare, recordTrailer }: Omit<Props, "position" | "total" | "close" | "step">) {
+function FilmPreview({ movie, saved, planned, initialTrailer, reason, user, login, onUpdate, details, save, plan, compare, recordTrailer }: Omit<Props, "position" | "total" | "close" | "step">) {
   const [media, setMedia] = useState<MovieMedia>();
   const [failed, setFailed] = useState<string[]>([]);
   const [playing, setPlaying] = useState(initialTrailer);
@@ -53,15 +56,18 @@ function FilmPreview({ movie, saved, planned, initialTrailer, personalTotal, rat
       <div className="peek-copy">
         <h2 aria-live="polite">{movie.title}</h2>
         <p className="peek-meta">{[movie.year, duration(movie.runtime), movie.rating > 0 ? `★ ${rating(movie.rating)}` : null, ...parts(movie.genres).slice(0, 2)].filter(Boolean).join(" · ")}</p>
-        {personalTotal !== undefined && <p className="peek-meta">Ваша оценка · <b className="rating">{personalScore(personalTotal)}</b></p>}
         <p className="peek-synopsis">{synopsis || "Краткое описание пока недоступно."}</p>
+        {reason && <details className="peek-reason">
+          <summary>Почему этот фильм?</summary>
+          <p>{reason}</p>
+        </details>}
         <div className="peek-actions">
           <div className="peek-action-row">
             {media && <button type="button" className="button light" ref={play} aria-expanded={playing} onClick={() => {
               if (!playing) recordTrailer(movie);
               setPlaying(!playing);
             }}><Play size={15} /> {playing ? "Свернуть трейлер" : "Смотреть трейлер"}</button>}
-            <button type="button" className="button" onClick={() => rate(movie)}><Star size={15} /> Оценка</button>
+            <button type="button" className="button" onClick={() => details(movie)}>О фильме</button>
             <button type="button" className="button" aria-pressed={saved} onClick={() => save(movie)}><Bookmark size={15} fill={saved ? "currentColor" : "none"} /> {saved ? "Сохранено" : "Сохранить"}</button>
           </div>
           <div className="peek-action-row">
@@ -71,6 +77,7 @@ function FilmPreview({ movie, saved, planned, initialTrailer, personalTotal, rat
             <button type="button" className="button" onClick={() => compare(movie)}><PanelsTopLeft size={15} /> Сравнить</button>
           </div>
         </div>
+        <FilmRating id={movie.id} user={user} login={login} onUpdate={onUpdate} compact />
         {playing && media && <TrailerPanel title={movie.title} trailer={media.trailer} panelRef={player} close={() => {
           setPlaying(false);
           play.current?.focus({ preventScroll: true });
@@ -91,7 +98,7 @@ export default function QuickFilm({ position, total, close, step, ...props }: Pr
   return (
     <aside className="film-peek" aria-label="Быстрый просмотр фильма">
       <header className="peek-bar">
-        <span>Быстрый просмотр</span>
+        <span title={props.movie.title}>{props.movie.title}</span>
         {total > 1 && <div className="peek-navigation" role="group" aria-label="Перебор фильмов">
           <button type="button" className="icon-button" disabled={position === 0} onClick={() => step(-1)} aria-label="Предыдущий фильм"><ChevronLeft size={19} /></button>
           <span>{position + 1} / {total}</span>

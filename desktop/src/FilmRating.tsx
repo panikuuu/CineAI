@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { api, type UserState } from "./client";
 import { RatingFields } from "./RatingFields";
-import { isCompleteRating, personalScore, type RatingDraft } from "./ratings";
+import { isCompleteRating, personalScore, ratingTotal, type RatingDraft } from "./ratings";
 
 type RatingMode = "quick" | "detailed";
 
@@ -11,11 +11,12 @@ const ratingModes: { value: RatingMode; label: string }[] = [
 ];
 const quickScores = Array.from({ length: 10 }, (_, index) => index + 1);
 
-export function FilmRating({ id, user, login, onUpdate }: {
+export function FilmRating({ id, user, login, onUpdate, compact = false }: {
   id: number;
   user: UserState;
   login: () => void;
   onUpdate: (user: UserState) => void;
+  compact?: boolean;
 }) {
   const saved = user.rating_details[id];
   const fieldId = useId();
@@ -27,16 +28,16 @@ export function FilmRating({ id, user, login, onUpdate }: {
   const [error, setError] = useState("");
   const editButton = useRef<HTMLButtonElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const editing = !!user.username && (editorOpen ?? !saved);
+  const editing = !!user.username && (editorOpen ?? (!saved && !compact));
   const ready = mode === "quick" ? score !== null : isCompleteRating(fields);
 
-  function openEditor() {
+  function openEditor(initial: RatingMode) {
     if (!user.username) {
       login();
       return;
     }
-    setMode(saved?.criteria ? "detailed" : "quick");
-    setScore(saved && !saved.criteria ? saved.total : null);
+    setMode(initial);
+    setScore(saved?.score ?? (saved && !saved.criteria ? saved.total : null));
     setFields(saved?.criteria ?? {});
     setEditorOpen(true);
     requestAnimationFrame(() => form.current?.querySelector<HTMLInputElement>("input:checked")?.focus());
@@ -53,10 +54,10 @@ export function FilmRating({ id, user, login, onUpdate }: {
     let selection;
     if (mode === "quick") {
       if (score === null) return;
-      selection = { id, score };
+      selection = { id, score, mode: "impression" as const };
     } else {
       if (!isCompleteRating(fields)) return;
-      selection = { id, criteria: fields };
+      selection = { id, criteria: fields, mode: "breakdown" as const };
     }
     setPending(true);
     setError("");
@@ -71,17 +72,26 @@ export function FilmRating({ id, user, login, onUpdate }: {
   }
 
   return (
-    <section className="film-rating" aria-label="Ваша оценка">
+    <section className={`film-rating${compact ? " film-rating-compact" : ""}`} aria-label="Ваша оценка">
       <div className="film-rating-heading">
         <strong>Ваша оценка</strong>
         <span className="rating" aria-live="polite">{saved && personalScore(saved.total)}</span>
         {!editing && (
-          <button ref={editButton} type="button" className="button" onClick={openEditor}>
+          <button ref={editButton} type="button" className="button" onClick={() => openEditor(saved?.criteria && saved.score === undefined ? "detailed" : "quick")}>
             {saved ? "Изменить оценку" : "Оценить"}
           </button>
         )}
       </div>
-      {saved && !saved.criteria && !editing && <p className="muted">Быстрая оценка.</p>}
+      {saved && !editing && (
+        <div className="rating-breakdown-summary">
+          {saved.criteria && saved.score !== undefined && (
+            <span className="muted">Среднее по критериям {personalScore(ratingTotal(saved.criteria))}</span>
+          )}
+          <button type="button" className="rating-breakdown-link" onClick={() => openEditor("detailed")}>
+            {saved.criteria ? "Посмотреть пять оценок" : "Оценить по пяти критериям"}
+          </button>
+        </div>
+      )}
       {editing && (
         <form ref={form} onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <fieldset className="rating-mode-options" aria-label="Способ оценки" disabled={pending}>
@@ -109,10 +119,14 @@ export function FilmRating({ id, user, login, onUpdate }: {
                   </label>
                 ))}
               </fieldset>
-              {saved?.criteria && <p className="muted">Быстрый балл заменит сохранённую разбивку по критериям.</p>}
             </>
           ) : (
-            <RatingFields draft={fields} onChange={setFields} disabled={pending} />
+            <>
+              <RatingFields draft={fields} onChange={setFields} disabled={pending} />
+              {(saved?.score !== undefined || (saved && !saved.criteria)) && (
+                <p className="muted">Общая оценка {personalScore(saved.total)} сохранится отдельно.</p>
+              )}
+            </>
           )}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="actions">

@@ -11,6 +11,8 @@ from scipy.sparse import csr_matrix, vstack
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from cineai.criterion_taste import EXPLANATION_THRESHOLD, MAX_BONUS, criterion_explanation, criterion_match, criterion_preferences
+from cineai.film_metadata import cinematic_facets
 from cineai.latent_taste import LatentTaste
 from cineai.paths import DATA
 
@@ -82,6 +84,7 @@ class CatalogIndex:
         self.approval_totals = np.asarray(self.approvals.sum(axis=0)).ravel()
         self.approval_prior = np.sqrt((self.approval_totals + .5) / (self.approvals.shape[0] + 1.))
         self._latent = None
+        self._cinematic_facets = {}
 
     def content_scores(self, ratings, picks, less=(), interests=None):
         profile = {key: value for key, value in (interests or {}).items() if key in self.positions}
@@ -199,7 +202,8 @@ class CatalogIndex:
         return selected
 
     def rank(self, ratings, picks, limit, weights=None, live=None, excluded_row=None, allowed=None,
-             seen=(), less=(), review_boost=None, short_history=True, learned_taste=True, interests=None):
+             seen=(), less=(), review_boost=None, short_history=True, learned_taste=True, interests=None,
+             detailed=None):
         weights = DEFAULT_WEIGHTS if weights is None else weights
         content, anchors = self.content_scores(ratings, picks, less, interests)
         cf, supported = self.collaborative_scores(ratings, live, excluded_row)
@@ -241,6 +245,23 @@ class CatalogIndex:
                 blended[self.positions[movie_id]] += amount
         order = [idx for idx in np.lexsort((self.ids, -blended)) if self.ids[idx] not in blocked and (allowed is None or self.ids[idx] in allowed)]
         limit = max(0, limit)
+        criterion_reasons = {}
+        preferences = criterion_preferences(self, ratings, detailed, less)
+        if preferences and limit and order:
+            # A bounded bonus cannot promote any movie below this shortlist cutoff.
+            top = max(40, 4 * limit) if wc or wf else limit
+            cutoff = blended[order[min(top, len(order)) - 1]] - MAX_BONUS
+            with INDEX_LOCK:
+                for idx in order:
+                    if blended[idx] < cutoff:
+                        break
+                    if idx not in self._cinematic_facets:
+                        self._cinematic_facets[idx] = cinematic_facets(self.movies[idx])
+                    bonus, facet = criterion_match(self._cinematic_facets[idx], preferences)
+                    blended[idx] += bonus
+                    if bonus >= EXPLANATION_THRESHOLD:
+                        criterion_reasons[idx] = criterion_explanation(facet, preferences[facet["criterion"], facet["key"]])
+            order.sort(key=lambda idx: (-blended[idx], self.ids[idx]))
         ranked = self.diversify(order, blended, limit) if wc or wf else order[:limit]
         results = []
         for idx in ranked:
@@ -279,6 +300,8 @@ class CatalogIndex:
                 if reference_pos is not None:
                     reference = self.movies[reference_pos]
                     reason = f"По оценкам в MovieLens связан с фильмом «{reference.title}» из вашего профиля."
+            if idx in criterion_reasons:
+                reason = criterion_reasons[idx]
             adjustment, review_reason = review_boost.get(int(self.ids[idx]), (0., ""))
             if adjustment >= .012 and review_reason:
                 reason += " " + review_reason
@@ -334,7 +357,8 @@ def similar(movie_id, limit=8, less=()):
     return [movies[key] for key in ids]
 
 
-def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), less=(), review_boost=None, interests=None):
+def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), less=(), review_boost=None, interests=None,
+              detailed=None):
     from cineai.models import Rating, db
     index = get_index()
     if index is None:
@@ -352,6 +376,6 @@ def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), les
     if any(not np.isfinite(value) or value < 0 for value in weights.values()):
         raise ValueError("Recommendation weights must be finite and nonnegative")
     ranked = index.rank(ratings, picks, limit, weights, live, allowed=allowed, seen=seen, less=less,
-                        review_boost=review_boost, interests=interests)
+                        review_boost=review_boost, interests=interests, detailed=detailed)
     movies = movie_lookup([key for key, _ in ranked])
     return [(movies[key], explanation) for key, explanation in ranked]

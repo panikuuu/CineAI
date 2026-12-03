@@ -1,0 +1,20 @@
+.letterboxd-file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.letterboxd-file span {
+  overflow-wrap: anywhere;
+}
+.letterboxd-import .letterboxd-result {
+  color: var(--accent);
+  font-weight: 650;
+}
+.letterboxd-import summary {
+  cursor: pointer;
+}
+.letterboxd-import ul {
+  margin-block: 0;
+  padding-inline-start: 20px;
+}

@@ -212,7 +212,10 @@ class Service:
                 remember(self.user.id, kind, topic)
 
     def _rank_for_user(self, limit, allowed=None):
-        ratings, picks = self.user_ratings, self._marks("pick")
+        records = self.rating_records()
+        ratings = {record.movie_id: record.value for record in records}
+        detailed = {record.movie_id: record.criteria for record in records if record.criteria}
+        picks = self._marks("pick")
         seen, less = self.seen_ids, self.less_ids
         interests = {}
         if self.user:
@@ -224,7 +227,7 @@ class Service:
         return recommender.recommend(
             ratings, sorted(picks), limit=limit, user_id=self.user.id if self.user else None,
             allowed=allowed, seen=seen, less=less, review_boost=review_adjustments(self, ratings),
-            interests=interests,
+            interests=interests, detailed=detailed,
         )
 
     def home(self):
@@ -431,11 +434,11 @@ class Service:
         self.user.onboarded = True
         db.session.commit()
 
-    def rate(self, id, score=UNSET, *, criteria=UNSET):
+    def rate(self, id, score=UNSET, *, criteria=UNSET, mode=None):
         self._require()
         if type(id) is not int or not db.session.get(Movie, id):
             raise ValueError("Фильм не найден.")
-        upsert_rating(self.user.id, id, rating_values(score, criteria))
+        upsert_rating(self.user.id, id, rating_values(score, criteria), mode=mode)
         db.session.commit()
 
     def _toggle(self, id, kind):

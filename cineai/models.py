@@ -1,4 +1,5 @@
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.ext.hybrid import hybrid_property
 
 
 db = SQLAlchemy(session_options={"expire_on_commit": False})
@@ -35,12 +36,17 @@ class Rating(db.Model):
     value = db.Column(db.Integer, nullable=False)
     criteria = db.Column(db.JSON(none_as_null=True))
     mean_score = db.Column(db.Float)
+    explicit_score = db.Column(db.Boolean, nullable=False, server_default=db.false())
     updated = db.Column(db.DateTime, nullable=False)
     __table_args__ = (db.CheckConstraint("value between 1 and 10"),)
 
-    @property
+    @hybrid_property
     def personal_score(self):
-        return self.mean_score if self.mean_score is not None else self.value
+        return self.value if self.explicit_score or self.mean_score is None else self.mean_score
+
+    @personal_score.expression
+    def personal_score(cls):
+        return db.case((cls.explicit_score, cls.value), else_=db.func.coalesce(cls.mean_score, cls.value))
 
 
 class Mark(db.Model):

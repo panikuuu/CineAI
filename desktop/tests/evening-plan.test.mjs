@@ -26,3 +26,16 @@ test("keeps an evening after reopening and clears it at the next local day", () 
   assert.deepEqual(readEvening(saved, tomorrow), emptyEvening(tomorrow));
   assert.deepEqual(readEvening("{invalid", evening), emptyEvening(evening));
 });
+
+test("selects a match from outside the queue and requires a replacement when full", () => {
+  const pick = (plan, id, replaceId) => changeEvening(plan, { type: "chooseNew", movie: movie(id), replaceId });
+  const chosen = pick(emptyEvening(evening), 1);
+  assert.equal(chosen.chosen, 1);
+  const full = [2, 3].reduce(add, chosen);
+  assert.equal(pick(full, 4), full);
+  assert.equal(pick(full, 4, 99), full);
+  const replaced = pick(full, 4, 1);
+  assert.equal(replaced.chosen, 4);
+  assert.deepEqual(replaced.films.map((item) => item.id), [2, 3, 4]);
+  assert.equal(pick(replaced, 3).chosen, 3);
+});

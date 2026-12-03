@@ -27,7 +27,7 @@ def film_reviews(service, id):
     if type(id) is not int or not db.session.get(Movie, id):
         raise ValueError("Фильм не найден.")
     rows = (
-        db.session.query(Review, User.username, Rating.value, Rating.mean_score)
+        db.session.query(Review, User.username, Rating.value, Rating.personal_score)
         .join(User, User.id == Review.user_id)
         .outerjoin(Rating, and_(Rating.user_id == Review.user_id, Rating.movie_id == Review.movie_id))
         .filter(Review.movie_id == id)
@@ -38,7 +38,7 @@ def film_reviews(service, id):
     local = []
     for review, username, value, total in rows:
         item = {"author": username, "text": review.body, "rating": value, "spoiler": review.spoiler,
-                "personal_score": total if total is not None else value}
+                "personal_score": total}
         if service.user and service.user.id == review.user_id:
             mine = item
         else:
@@ -70,7 +70,8 @@ def save_review(service, id, body, score=UNSET, spoiler=False, *, criteria=UNSET
     try:
         db.session.execute(statement)
         if rating is not None:
-            upsert_rating(**keys, values=rating, preserve_matching_score=criteria is UNSET)
+            upsert_rating(**keys, values=rating, preserve_matching_score=criteria is UNSET,
+                          mode="breakdown" if criteria is not UNSET else "impression")
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()

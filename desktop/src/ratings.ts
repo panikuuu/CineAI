@@ -28,7 +28,7 @@ export const criteria = [
 
 export type RatingCriteria = Record<(typeof criteria)[number]["key"], number>;
 export type RatingDraft = Partial<RatingCriteria>;
-export type PersonalRating = { total: number; criteria: RatingCriteria | null };
+export type PersonalRating = { total: number; criteria: RatingCriteria | null; score?: number };
 
 export function isCompleteRating(draft: RatingDraft): draft is RatingCriteria {
   return criteria.every(({ key }) => {

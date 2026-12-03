@@ -14,13 +14,19 @@ MOVIE_FIELDS = ("id", "title", "original_title", "year", "genres", "director", "
 
 def user_state(service):
     ratings = service.rating_records()
+    details = {}
+    for row in ratings:
+        item = {"total": row.personal_score, "criteria": row.criteria}
+        if row.explicit_score and row.criteria:
+            item["score"] = row.value
+        details[row.movie_id] = item
     return {
         "username": service.username,
         "needs_onboarding": service.needs_onboarding,
         "watch_ids": sorted(service.watch_ids),
         "favorite_ids": sorted(service.favorite_ids),
         "ratings": {row.movie_id: row.value for row in ratings},
-        "rating_details": {row.movie_id: {"total": row.personal_score, "criteria": row.criteria} for row in ratings},
+        "rating_details": details,
         "seen_ids": sorted(service.seen_ids),
         "less_ids": sorted(service.less_ids),
     }
@@ -67,6 +73,13 @@ def dispatch(service, method, params):
     if method == "duo":
         from cineai.duo import suggest
         return suggest(**params)
+    if method == "letterboxd_import":
+        from cineai.letterboxd import import_letterboxd
+        report = import_letterboxd(service, **params)
+        result = {"report": report}
+        if params.get("apply"):
+            result["user"] = user_state(service)
+        return result
     if method in {"duo_connect", "duo_group", "duo_choose", "duo_vote"}:
         from cineai.duo import connect, suggest_group, choose, vote
         return {"duo_connect": connect, "duo_group": suggest_group,

@@ -41,6 +41,7 @@ export default function FranchiseShelf({
     const films = series?.films.filter(available);
     return films?.length ? [films.find((film) => film.id === movie.id) ?? films[0]] : available(movie) ? [movie] : [];
   });
+  const reasons = new Map(items.filter(({ reason }) => reason).map(({ movie, reason }) => [movie.id, reason]));
 
   const renderMovie = (movie: Movie, reason = "", eager = false, list: readonly Movie[] = browse) => (
     <MovieCard
@@ -48,7 +49,7 @@ export default function FranchiseShelf({
       movie={movie}
       open={(chosen) => {
         setSelected(null);
-        open(chosen, list, selected ? seriesTrigger.current ?? undefined : undefined);
+        open(chosen, list, selected ? seriesTrigger.current ?? undefined : undefined, reasons);
       }}
       eager={eager}
       reason={reason}

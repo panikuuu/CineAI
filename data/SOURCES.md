@@ -41,3 +41,9 @@ python data/prepare.py "TMDB  IMDB Movies Dataset.csv" kinopoisk.jsonl.gz ml-lat
 В `review-headlines.json` сохранены короткие заголовки и цифровые оценки из [IMDb Multi-Movie Review Dataset](https://huggingface.co/datasets/saiVishwab/IMDB-Reviews/tree/5f835b6), подготовленного Daksh Bhardwaj и опубликованного с отметкой [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Здесь сохранены лишь заголовки, оценки и исходные идентификаторы фильмов. В карточке есть ссылка на отзывы IMDb. Записи из этого набора не используются как сигналы похожих авторов.
 
 В `film-metadata.json.gz` хранятся дополнительные жанры из Wikidata (CC0) и агрегированные признаки отзывов для 210 фильмов из Stanford Large Movie Review Dataset. Дополнительно сопоставлены сюжетные метки 2 977 фильмов из MPST (Kar et al., LREC 2018, зеркало с отметкой CC BY 4.0). Сопоставление использует идентификаторы TMDB и IMDb. Тексты этих наборов в установщик не входят. Сравнение также учитывает теги каталога, синопсисы и отзывы CineAI без спойлеров. [Лицензия Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), [Stanford Large Movie Review Dataset](https://ai.stanford.edu/~amaas/data/sentiment/), [MPST](https://aclanthology.org/L18-1274/), [Зеркало MPST](https://huggingface.co/datasets/cryptexcode/MPST)
+
+Для подбора по пяти критериям добавлено 6 116 пар «фильм–метка» по 3 108 фильмам. Из MPST отобраны признаки настроения, сюжета и постановки, которые CineAI умеет интерпретировать. Сопоставление IMDb и TMDB берётся из каталога и `links.csv` MovieLens. Неоднозначные соответствия пропускаются. В дополнение входят только метки по идентификаторам фильмов, без исходных текстов и таблицы соответствий. [Версия источника MPST](https://huggingface.co/datasets/cryptexcode/MPST/tree/ee8774c4c8a9c7812856f14bdefecab8fe1576d3) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+```powershell
+python -m data.enrich_cinematic_tags mpst_full_data.csv ml-latest-small.zip
+```

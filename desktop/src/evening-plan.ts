@@ -2,7 +2,10 @@ import type { Movie } from "./client";
 
 export const eveningLimit = 3;
 export type EveningPlan = { day: string; films: Movie[]; chosen: number | null };
-export type EveningChange = { type: "toggle"; movie: Movie } | { type: "choose"; id: number | null };
+export type EveningChange =
+  | { type: "toggle"; movie: Movie }
+  | { type: "choose"; id: number | null }
+  | { type: "chooseNew"; movie: Movie; replaceId?: number };
 
 export function localDay(date = new Date()) {
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
@@ -33,6 +36,12 @@ export function changeEvening(plan: EveningPlan, action: EveningChange): Evening
   if (action.type === "choose") {
     if (action.id === null || plan.films.some((movie) => movie.id === action.id)) return { ...plan, chosen: action.id };
     return plan;
+  }
+  if (action.type === "chooseNew") {
+    if (plan.films.some((movie) => movie.id === action.movie.id)) return { ...plan, chosen: action.movie.id };
+    const films = plan.films.filter((movie) => movie.id !== action.replaceId);
+    if (films.length === eveningLimit) return plan;
+    return { ...plan, films: [...films, action.movie], chosen: action.movie.id };
   }
   const { movie } = action;
   if (plan.films.some((item) => item.id === movie.id)) {

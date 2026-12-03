@@ -19,6 +19,8 @@ def initialize_database():
         columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(rating)")}
         if "criteria" not in columns:
             connection.exec_driver_sql("ALTER TABLE rating ADD COLUMN criteria JSON")
+        if "explicit_score" not in columns:
+            connection.exec_driver_sql("ALTER TABLE rating ADD COLUMN explicit_score BOOLEAN NOT NULL DEFAULT 0")
         if "mean_score" not in columns:
             connection.exec_driver_sql("ALTER TABLE rating ADD COLUMN mean_score FLOAT")
             table = Rating.__table__
@@ -53,11 +55,25 @@ def rating_values(score, criteria):
     return {"value": score, "criteria": None, "mean_score": None}
 
 
-def upsert_rating(user_id, movie_id, values, *, preserve_matching_score=False):
-    values = {**values, "updated": datetime.utcnow()}
+def upsert_rating(user_id, movie_id, values, *, preserve_matching_score=False, mode=None):
+    has_criteria = values["criteria"] is not None
+    if mode is not None and mode != ("breakdown" if has_criteria else "impression"):
+        raise ValueError("Способ оценки не соответствует переданным баллам.")
+    values = {**values, "explicit_score": not has_criteria, "updated": datetime.utcnow()}
+    changes = values.copy()
+    if mode == "impression":
+        del changes["criteria"], changes["mean_score"]
+    elif mode == "breakdown":
+        # A plain score from an older database is also an explicit impression.
+        has_impression = db.or_(Rating.explicit_score, Rating.criteria.is_(None))
+        changes["explicit_score"] = has_impression
+        changes["value"] = db.case((has_impression, Rating.value), else_=values["value"])
     statement = insert(Rating).values(user_id=user_id, movie_id=movie_id, **values)
     db.session.execute(statement.on_conflict_do_update(
         index_elements=[Rating.user_id, Rating.movie_id],
-        set_=values,
+        set_=changes,
         where=Rating.value != values["value"] if preserve_matching_score else None,
     ))
+    cached = db.session.identity_map.get(db.session.identity_key(Rating, (user_id, movie_id)))
+    if cached is not None:
+        db.session.expire(cached)

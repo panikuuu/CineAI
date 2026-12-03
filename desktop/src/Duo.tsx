@@ -8,13 +8,15 @@ import {
   Plus,
   ThumbsDown,
   ThumbsUp,
-  UsersRound,
   X,
 } from "lucide-react";
 import { api, type EveningProfile, type GroupMatch, type Movie, type WatchedMode } from "./client";
 import { Empty, Modal, Poster, duration, parts, rating } from "./components";
 import { ConnectProfile, SavedLineups, type Seat, newSeat } from "./DuoLineup";
+import DuoBlind from "./DuoBlind";
 import "./duo.css";
+
+const eveningGenres = ["Ужасы", "Триллер", "Боевик", "Фантастика", "Драма", "Комедия", "Мелодрама", "Мультфильм"];
 
 function Picks({
   number,
@@ -254,12 +256,19 @@ function MatchCard({ match, names, select }: {
   </article>;
 }
 
-export default function Duo({ open, username, active }: { open: (movie: Movie) => void; username: string | null; active: boolean }) {
+export default function Duo({ open, username, active, choose }: {
+  open: (movie: Movie) => void;
+  username: string | null;
+  active: boolean;
+  choose: (movie: Movie) => void;
+}) {
   const [seats, setSeats] = useState<Seat[]>(() => [newSeat(), newSeat()]);
   const [runtime, setRuntime] = useState(0);
   const [watched, setWatched] = useState<WatchedMode>("all");
   const [matches, setMatches] = useState<GroupMatch[] | null>(null);
   const [excluded, setExcluded] = useState<Record<string, number[]>>({});
+  const [avoidedGenres, setAvoidedGenres] = useState<Record<string, string[]>>({});
+  const [blind, setBlind] = useState<GroupMatch[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [linking, setLinking] = useState<string>();
@@ -268,6 +277,7 @@ export default function Duo({ open, username, active }: { open: (movie: Movie) =
   const [votes, setVotes] = useState<number[]>([]);
   const revision = useRef(0);
   const status = useRef<HTMLHeadingElement>(null);
+  const blindTrigger = useRef<HTMLButtonElement>(null);
   const tokens = seats.map(s => s.profile?.token ?? null);
   const allLinked = tokens.every(Boolean);
   const names = seats.map((s, i) => s.profile?.username ?? `Зритель ${i + 1}`);
@@ -303,6 +313,13 @@ export default function Duo({ open, username, active }: { open: (movie: Movie) =
     edit(() => setSeats(current => current.map(s => s.key === key ? { ...s, ...changes } : s)));
   }
 
+  function toggleGenre(key: string, genre: string) {
+    edit(() => setAvoidedGenres((previous) => {
+      const current = previous[key] ?? [];
+      return { ...previous, [key]: current.includes(genre) ? current.filter((value) => value !== genre) : [...current, genre] };
+    }));
+  }
+
   async function run(action: () => Promise<() => void>) {
     const request = ++revision.current;
     setPending(true);
@@ -316,11 +333,12 @@ export default function Duo({ open, username, active }: { open: (movie: Movie) =
       if (revision.current === request) setPending(false);
     }
   }
-  function find() {
+  function find(startBlind = false) {
     void run(async () => {
       const results = await api("duo_group", {
         viewers: seats.map(s => ({ token: s.profile?.token ?? null, likes: s.movies.map(m => m.id) })),
         max_runtime: runtime, watched,
+        avoid_genres: [...new Set(seats.flatMap(({ key }) => avoidedGenres[key] ?? []))],
       });
       return () => {
         const ids = new Set(results.map(r => r.movie.id));
@@ -328,6 +346,10 @@ export default function Duo({ open, username, active }: { open: (movie: Movie) =
           [key, films.filter(id => ids.has(id))])));
         setMatches(results);
         setChoice(undefined);
+        if (startBlind) {
+          const vetoed = new Set(Object.values(excluded).flat());
+          setBlind(results.filter(({ movie }) => !vetoed.has(movie.id)));
+        }
       };
     });
   }
@@ -356,15 +378,19 @@ export default function Duo({ open, username, active }: { open: (movie: Movie) =
     if (matches && status.current?.getClientRects().length) status.current.focus({ preventScroll: true });
   }, [matches]);
 
+  if (blind.length) return <DuoBlind candidates={blind} open={open} choose={choose} exit={() => {
+    setBlind([]);
+    requestAnimationFrame(() => blindTrigger.current?.focus());
+  }} />;
+
   return <div className="duo">
     <div className="page-heading">
       <div><h1>{seats.length === 2 ? "Киновечер на двоих" : "Киновечер для компании"}</h1>
         <p>Выберите любимые фильмы или подключите профили зрителей.</p>
       </div>
       <div className="duo-add">
-        <button type="button" className="icon-button" aria-label="Добавить зрителя" title="Добавить зрителя"
-          onClick={() => edit(() => setSeats(current => [...current, newSeat()]))}><Plus size={22} /></button>
-        <UsersRound size={29} className="duo-heading-icon" aria-hidden="true" />
+        <button type="button" className="button"
+          onClick={() => edit(() => setSeats(current => [...current, newSeat()]))}><Plus size={16} aria-hidden="true" /> Добавить зрителя</button>
       </div>
     </div>
     <div className="duo-viewers">
@@ -380,9 +406,16 @@ export default function Duo({ open, username, active }: { open: (movie: Movie) =
             {s.expected && <button className="subtle" onClick={() => update(s.key, { expected: undefined })}>Продолжить как гость</button>}
           </>}
         </div>
+        <details className="duo-genre-options">
+          <summary>Исключить жанры на вечер</summary>
+          <div className="chips" role="group" aria-label={`Исключить жанры для ${names[i]}`}>
+            {eveningGenres.map((genre) => <button key={genre} type="button"
+              aria-pressed={!!avoidedGenres[s.key]?.includes(genre)} onClick={() => toggleGenre(s.key, genre)}>{genre}</button>)}
+          </div>
+        </details>
       </Picks>)}
     </div>
-    <SavedLineups seats={seats} username={username} restore={next => edit(() => setSeats(next))} />
+    <SavedLineups seats={seats} username={username} restore={next => edit(() => { setSeats(next); setAvoidedGenres({}); })} />
     <div className="duo-controls">
       <fieldset><legend><Clock3 size={15} aria-hidden="true" /> Время на просмотр</legend>
         <div className="chips">{([[0, "Любое"], [90, "До 1,5 часа"], [120, "До 2 часов"]] as const).map(([value, label]) =>
@@ -392,7 +425,10 @@ export default function Duo({ open, username, active }: { open: (movie: Movie) =
         <select value={watched} onChange={e => edit(() => setWatched(e.target.value as WatchedMode))}>
           <option value="all">Скрыть, если видели все</option><option value="any">Скрыть, если видел хотя бы один</option><option value="off">Показывать всё</option>
         </select></label>}
-      <button className="button accent" onClick={find} disabled={!ready || pending}><Clapperboard size={17} />Подобрать фильм</button>
+      <div className="duo-submit">
+        <button type="button" className="button accent" onClick={() => find()} disabled={!ready || pending}><Clapperboard size={17} />Подобрать фильм</button>
+        {seats.length === 2 && <button type="button" ref={blindTrigger} className="button" onClick={() => find(true)} disabled={!ready || pending}>Выбрать вслепую</button>}
+      </div>
     </div>
     {error && !candidate && <p className="error" role="alert">{error}</p>}
     {pending && <p role="status">Обрабатываем…</p>}

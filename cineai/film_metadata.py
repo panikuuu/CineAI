@@ -6,10 +6,12 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 import gzip
 import json
+import re
 from cineai.paths import DATA
 
 from cineai.film_traits import (
-    AXES, NEGATION, NORMALIZED_TAG_FACETS, NORMALIZED_TRAIT_TAGS, PHRASES, TRAITS, normalize, review_signals, terms,
+    AXES, CINEMATIC_MPST_TAGS, CINEMATIC_TRAITS, NEGATION, NORMALIZED_TAG_FACETS, NORMALIZED_TRAIT_TAGS, PHRASES, TRAITS,
+    normalize, review_signals, terms,
 )
 from cineai.models import Movie, Review
 
@@ -40,8 +42,75 @@ def film_facets(movie, supplement=None):
 
 
 def _contains_phrase(overview, trait_id):
-    return any(not NEGATION.search(overview[max(0, match.start() - 25):match.start()])
-               for match in PHRASES[trait_id].finditer(overview))
+    return _matches_text(overview, PHRASES[trait_id])
+
+
+def _matches_text(text, pattern):
+    return any(not NEGATION.search(text[max(0, match.start() - 25):match.start()])
+               for match in pattern.finditer(text))
+
+
+def _cue_patterns(trait):
+    return tuple(re.compile(rf"\b(?:{pattern})\b", re.IGNORECASE) if pattern else None
+                 for pattern in (trait.overview, trait.review))
+
+
+_CINEMATIC_RULES = [(trait, frozenset(map(normalize, terms(trait.genres))),
+                     frozenset(map(normalize, terms(trait.tags))), *_cue_patterns(trait))
+                    for trait in CINEMATIC_TRAITS]
+_LEGACY_PLOT_CUES = {"tense": "thriller", "horror_mood": "horror", "action_staging": "action_genre"}
+CINEMATIC_MIN_CONFIDENCE = .60
+
+
+def cinematic_facets(movie, *, supplement=None, local_reviews=()):
+    """Return catalogue-backed characteristics with inspectable source and confidence."""
+    if supplement is None:
+        supplement = profile_supplement().get(movie.id, {})
+    genres = set(map(normalize, terms(movie.genres))) | set(map(normalize, supplement.get("genres", ())))
+    tags = _tag_terms(movie)
+    plot_tags = set(supplement.get("plot_tags", ()))
+    imported_facets = {facet for tag in supplement.get("cinematic_tags", ())
+                       for facet in CINEMATIC_MPST_TAGS.get(normalize(tag), ())}
+    overview = (movie.overview or "")[:5000]
+    public = supplement.get("reviews", {})
+    public_count = public.get("count", 0)
+    review_texts = [re.sub(r"<[^>]*>", " ", body)[:6000] for body in sorted(set(local_reviews))]
+    facets = []
+
+    for trait, genre_cues, tag_cues, synopsis_cue, review_cue in _CINEMATIC_RULES:
+        sources = {}
+        if genres & genre_cues:
+            sources["genre"] = .88
+        if tags & tag_cues:
+            sources["tag"] = .85
+        if synopsis_cue and _matches_text(overview, synopsis_cue):
+            sources["overview"] = .72
+        imported_id = _LEGACY_PLOT_CUES.get(trait.id, trait.id)
+        if imported_id in plot_tags or trait.id in imported_facets:
+            sources["plot_tag"] = .74
+        public_hits = public.get("signals", {}).get(imported_id, 0)
+        if public_count and public_hits >= 3:
+            sources["public_review"] = .51 + .21 * public_hits / (public_hits + 4) + .10 * public_hits / public_count
+        if review_cue and review_texts:
+            local_hits = sum(_matches_text(body, review_cue) for body in review_texts)
+            if local_hits >= 2:
+                sources["local_review"] = min(.64, .40 + .06 * local_hits)
+        if sources:
+            confidence = round(min(.96, max(sources.values()) + .04 * (len(sources) - 1)), 3)
+            if confidence >= CINEMATIC_MIN_CONFIDENCE:
+                facets.append({"key": trait.id, "criterion": trait.axis, "label": trait.label,
+                               "confidence": confidence, "sources": list(sources)})
+
+    # Credits are factual links, useful for recurring taste in performers or directors.
+    for field, criterion, limit in (("cast", "acting", 5), ("director", "direction", 2)):
+        seen = set()
+        for person in terms(getattr(movie, field, ""))[:limit]:
+            key = field + ":" + normalize(person)
+            if key not in seen:
+                seen.add(key)
+                facets.append({"key": key, "criterion": criterion, "label": person,
+                               "confidence": .72, "sources": [field]})
+    return facets
 
 
 def estimate_metric(signals):
@@ -101,6 +170,7 @@ def movie_profile(movie, *, supplement=None, local_reviews=()):
             matches[trait.axis].append((trait, weight, source, sources))
 
     return {"id": movie.id, "facets": facets,
+            "cinematic_facets": cinematic_facets(movie, supplement=supplement, local_reviews=local_reviews),
             "metrics": {axis: estimate_metric(matches[axis]) for axis in AXES}}
 
 

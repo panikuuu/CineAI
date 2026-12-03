@@ -105,6 +105,18 @@ export type DuoMatch = { movie: Movie; reason_a: string; reason_b: string };
 export type GroupMatch = { movie: Movie; reasons: string[] };
 export type EveningProfile = { username: string; token: string; favourites: Movie[] };
 export type WatchedMode = "all" | "any" | "off";
+export type LetterboxdReport = {
+  rows: number;
+  ready: number;
+  imported: number;
+  existing: number;
+  missing: number;
+  ambiguous: number;
+  duplicates: number;
+  conflicts: number;
+  invalid: number;
+  examples: { name: string; year: number; reason: "missing" | "ambiguous" | "conflict" }[];
+};
 type Swipes = { likes: number[]; dislikes: number[] };
 type Rpc = {
   bootstrap: [undefined, { user: UserState; home: Home }];
@@ -118,7 +130,11 @@ type Rpc = {
   login: [Credentials, UserState];
   register: [Credentials, UserState];
   logout: [undefined, UserState];
-  rate: [Selection & ({ score: number; criteria?: never } | { criteria: RatingCriteria; score?: never }), UserState];
+  letterboxd_import: [{ data: string; apply?: boolean }, { report: LetterboxdReport; user?: UserState }];
+  rate: [Selection & (
+    { score: number; criteria?: never; mode?: "impression" } |
+    { criteria: RatingCriteria; score?: never; mode?: "breakdown" }
+  ), UserState];
   toggle_watch: [Selection, UserState];
   toggle_favorite: [Selection, UserState];
   tonight: [{ mood: string; minutes: number }, [Movie, string][]];
@@ -134,11 +150,11 @@ type Rpc = {
   onboarding_next: [Swipes & { passed: number[] }, Movie | null];
   onboard_swipes: [Swipes, UserState];
   duo: [
-    { likes_a: number[]; likes_b: number[]; max_runtime?: number },
+    { likes_a: number[]; likes_b: number[]; max_runtime?: number; avoid_genres?: string[] },
     DuoMatch[],
   ];
   duo_connect: [Credentials | { token: string } | Record<string, never>, EveningProfile];
-  duo_group: [{ viewers: { token: string | null; likes: number[] }[]; max_runtime: number; watched: WatchedMode }, GroupMatch[]];
+  duo_group: [{ viewers: { token: string | null; likes: number[] }[]; max_runtime: number; watched: WatchedMode; avoid_genres?: string[] }, GroupMatch[]];
   duo_choose: [{ tokens: (string | null)[]; movie_id: number }, number[]];
   duo_vote: [{ tokens: (string | null)[]; voter: number; movie_id: number; value: number }, null];
   compare_fit: [{ ids: number[] }, Affinity[]];

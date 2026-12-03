@@ -3,8 +3,10 @@ import unittest
 from pathlib import Path
 
 from cineai.duo import suggest
+from cineai.film_metadata import film_facets
 from cineai.main import prepare
 from cineai.models import db
+from cineai.recommender import parts
 
 
 class DuoTests(unittest.TestCase):
@@ -28,10 +30,18 @@ class DuoTests(unittest.TestCase):
                     self.assertEqual(item["reason_a"], mirror["reason_b"])
                     self.assertIn("«", item["reason_a"])
                 self.assertEqual(suggest(first, second, 1), [])
+                excluded = parts(results[0]["movie"].genres)[0]
+                filtered = suggest(first, second, 120, [f" {excluded.upper()} "])
+                self.assertNotIn(results[0]["movie"].id, [item["movie"].id for item in filtered])
+                for item in filtered:
+                    movie = item["movie"]
+                    self.assertNotIn(excluded, [*parts(movie.genres), *film_facets(movie)])
                 with self.assertRaises(ValueError):
                     suggest([27205, 27205], second)
                 with self.assertRaises(ValueError):
                     suggest(first, second, -5)
+                with self.assertRaises(ValueError):
+                    suggest(first, second, avoid_genres=excluded)
                 db.session.remove()
                 db.engine.dispose()
 
