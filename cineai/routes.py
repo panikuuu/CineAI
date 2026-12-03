@@ -23,6 +23,7 @@ from cineai.film_metadata import film_facets
 from cineai.discovery import browse_weights, remember
 from cineai.paths import DATA
 from cineai.ratings import UNSET, rating_values, upsert_rating
+from cineai.seed import BUNDLED_CATALOGS
 from cineai.title_search import alternatives, corrected_priority, fold
 
 
@@ -34,6 +35,9 @@ MOODS = {
 
 
 RUSSIAN_SECTION = "Русскоязычное кино"
+DAILY_MIN_RATING = 7.
+DAILY_MIN_VOTES = 1_000
+DAILY_ROTATION_SIZE = 120
 
 
 @lru_cache(maxsize=1)
@@ -41,6 +45,33 @@ def widescreen_movies():
     media = json.loads((DATA / "movie-media.json").read_text(encoding="utf-8"))
     galleries = json.loads((DATA / "film-gallery.json").read_text(encoding="utf-8"))
     return frozenset(int(key) for key in media.keys() | galleries.keys())
+
+
+@lru_cache(maxsize=1)
+def daily_hit_rotation():
+    """Use published catalogue scores so local updates cannot shift the shared rotation."""
+    candidates = {}
+    media_ids = widescreen_movies()
+    for name in BUNDLED_CATALOGS:
+        with gzip.open(DATA / name, "rt", encoding="utf-8") as source:
+            for movie in json.load(source):
+                if (movie["id"] in media_ids and movie["rating"] >= DAILY_MIN_RATING
+                        and movie["votes"] >= DAILY_MIN_VOTES):
+                    candidates.setdefault(movie["id"], movie)
+    hits = list(candidates.values())
+    quality = recommender.bayesian([movie["rating"] for movie in hits], [movie["votes"] for movie in hits])
+    ranked = sorted(zip(hits, quality), key=lambda entry: (-entry[1], -entry[0]["votes"], entry[0]["id"]))
+    rotation, used = [], set()
+    for movie, _ in ranked:
+        film_id = movie["id"]
+        group = SERIES_BY_FILM.get(film_id, film_id)
+        if group not in used:
+            rotation.append(film_id)
+            used.add(group)
+        if len(rotation) == DAILY_ROTATION_SIZE:
+            break
+    Random(42).shuffle(rotation)
+    return tuple(rotation)
 
 
 @lru_cache(maxsize=1)
@@ -234,11 +265,14 @@ class Service:
         catalogue = self._catalogue()
         movies = {m.id:m for m in catalogue}
         today = date.today().toordinal()
-        featured = [movie for movie in catalogue if movie.id in widescreen_movies() and movie.votes >= 1000]
-        Random(42).shuffle(featured)
-        featured = featured or catalogue
-        lead = featured[today % len(featured):][:1] if featured else []
-        related = self._rank_for_user(32, widescreen_movies())
+        media_ids = widescreen_movies()
+        rotation = [movies[film_id] for film_id in daily_hit_rotation() if film_id in movies]
+        featured = [movie for movie in catalogue if movie.id in media_ids and (movie.rating or 0) >= DAILY_MIN_RATING
+                    and (movie.votes or 0) >= DAILY_MIN_VOTES]
+        featured = featured or [movie for movie in catalogue if movie.id in media_ids] or catalogue
+        lead_pool = rotation or featured
+        lead = [lead_pool[today % len(lead_pool)]] if lead_pool else []
+        related = self._rank_for_user(32, media_ids)
         alternatives = []
         used = {SERIES_BY_FILM.get(movie.id, movie.id) for movie in lead}
         for movie, _ in related:

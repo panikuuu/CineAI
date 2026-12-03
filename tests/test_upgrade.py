@@ -6,8 +6,9 @@ from unittest.mock import patch
 
 from cineai.film_metadata import film_facets
 from cineai.main import application
-from cineai.models import DiscoverySignal, RecentView, db
-from cineai.routes import Service, widescreen_movies
+from cineai.models import DiscoverySignal, Movie, RecentView, db
+from cineai.franchises import SERIES_BY_FILM
+from cineai.routes import DAILY_MIN_RATING, DAILY_MIN_VOTES, DAILY_ROTATION_SIZE, Service, daily_hit_rotation, widescreen_movies
 from cineai.seed import seed_catalog
 
 
@@ -43,6 +44,10 @@ class DesktopUpgradeTests(unittest.TestCase):
                 with patch("cineai.routes.date") as calendar:
                     calendar.today.return_value = date(2026, 11, 28)
                     first = service.home()["featured"][0].id
+                    day_pick = db.session.get(Movie, first)
+                    self.assertGreaterEqual(day_pick.rating, DAILY_MIN_RATING)
+                    self.assertGreaterEqual(day_pick.votes, DAILY_MIN_VOTES)
+                    self.assertEqual(Service(storage / "guest").home()["featured"][0].id, first)
                     self.assertEqual(service.home()["featured"][0].id, first)
                     calendar.today.return_value = date(2026, 11, 29)
                     self.assertNotEqual(service.home()["featured"][0].id, first)
@@ -63,3 +68,9 @@ class DesktopUpgradeTests(unittest.TestCase):
                 self.assertFalse(service.home()["recent"])
                 db.session.remove()
                 db.engine.dispose()
+
+    def test_daily_rotation_uses_distinct_series_with_available_media(self):
+        rotation = daily_hit_rotation()
+        self.assertEqual(len(rotation), DAILY_ROTATION_SIZE)
+        self.assertEqual(len({SERIES_BY_FILM.get(film_id, film_id) for film_id in rotation}), len(rotation))
+        self.assertTrue(set(rotation).issubset(widescreen_movies()))
