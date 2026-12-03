@@ -32,11 +32,18 @@ class RpcTests(unittest.TestCase):
             def req(number, method, **params):
                 return dict(id=number, method=method, params=params)
 
-            guest, malformed, unknown, catalog, bad, signup = run_batch([
+            guest, malformed, unknown, catalog, bad, signup, typo, group = run_batch([
                 req(0, "bootstrap"), "{", req(2, "__dict__"),
                 req(3, "catalog", q="Начало"), req(4, "rate", id=27205, score=9),
                 req(5, "register", username="Киноман", password="кино-пароль"),
+                req(36, "catalog", q="Интерстелар"),
+                req(37, "duo_group", viewers=[{"likes": [27205, 157336]}, {"likes": [603, 155]},
+                                               {"likes": [13, 550]}]),
             ])
+            self.assertEqual(typo["result"]["total"], 1)
+            self.assertEqual(typo["result"]["movies"][0]["id"], 157336)
+            self.assertTrue(group["result"])
+            self.assertEqual(len(group["result"][0]["reasons"]), 3)
             self.assertEqual(set(guest["result"]), {"user", "home"})
             self.assertIsNone(guest["result"]["user"]["username"])
             self.assertTrue(guest["result"]["home"]["featured"])
