@@ -26,6 +26,7 @@ import {
   PanelLeftClose,
   PanelsTopLeft,
   Plus,
+  RefreshCw,
   Search,
   Star,
   UsersRound,
@@ -93,7 +94,7 @@ const libraryTabs = {
   history: "История оценок",
 };
 type LibraryTab = keyof typeof libraryTabs;
-type Preview = { films: Movie[]; position: number; feedVersion: string; initialTrailer: boolean; reasons?: ReadonlyMap<number, string> };
+type Preview = { films: Movie[]; position: number; feedVersion: string; rotation: number; initialTrailer: boolean; reasons?: ReadonlyMap<number, string> };
 const popularGenres = [
   "Драма", "Комедия", "Боевик", "Триллер",
   "Фантастика", "Приключения", "Детектив", "Ужасы",
@@ -195,6 +196,16 @@ function useResource<T>(key: string, load: () => Promise<T>, cache = false) {
 const catalogKey = (query: string, filters: SearchFilters, page: number) =>
   "catalog:" + JSON.stringify([query, filters, page]);
 const recKey = (version: string, mood: string) => `recs:${version}:${mood}`;
+
+const rotationKey = "cineai:recommendation-rotation";
+function readRotation() {
+  try {
+    const value = Number(localStorage.getItem(rotationKey));
+    return Number.isInteger(value) && value >= 0 && value < 2 ** 31 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function Loading() {
   return (
@@ -485,6 +496,8 @@ function Recommendations({
   login,
   guest,
   hidden,
+  rotation,
+  refresh,
 }: {
   mood: string;
   setMood: (m: string) => void;
@@ -496,10 +509,12 @@ function Recommendations({
   login: () => void;
   guest: boolean;
   hidden: Set<number>;
+  rotation: number;
+  refresh: () => void;
 }) {
   const data = useResource<Recs>(
     recKey(version, mood),
-    () => api("recommendations", { mood }),
+    () => api("recommendations", { mood, rotation }),
     true,
   );
   const initial = resourceCache.get(recKey(version, ""))?.data as
@@ -518,6 +533,9 @@ function Recommendations({
           <h1>Рекомендации</h1>
           <p>Фильмы по вашим оценкам и любимым историям</p>
         </div>
+        <button type="button" className="button" disabled={data.busy} aria-busy={data.busy} onClick={refresh}>
+          <RefreshCw size={16} aria-hidden="true" /> Другие варианты
+        </button>
       </div>
       <div className="chips mood">
         {["", ...moods].map((m) => (
@@ -963,8 +981,13 @@ export default function App() {
     [replaceTonight, setReplaceTonight] = useState<Movie | null>(null),
     [version, setVersion] = useState(0);
   const [browsing, setBrowsing] = useState(0);
-  const feedVersion = `${version}/${browsing}`;
+  const [rotation, setRotation] = useState(() => (readRotation() + 1) % (2 ** 31));
+  const feedVersion = `${version}/${browsing}/${rotation}`;
   const shownFeed = preview?.feedVersion ?? feedVersion;
+  const shownRotation = preview?.rotation ?? rotation;
+  useEffect(() => {
+    try { localStorage.setItem(rotationKey, String(rotation)); } catch { /* Rotation still works in this session. */ }
+  }, [rotation]);
   const [toast, setToast] = useState(""),
     [homeGenre, setHomeGenre] = useState("");
   const [comparePicking, setComparePicking] = useState(false);
@@ -1011,9 +1034,9 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     void prefetch(recKey(feedVersion, ""), () =>
-      api("recommendations", { mood: "" }),
+      api("recommendations", { mood: "", rotation }),
     ).catch(() => {});
-  }, [user, feedVersion]);
+  }, [user, feedVersion, rotation]);
   useEffect(() => {
     if (toast) {
       const t = setTimeout(
@@ -1134,7 +1157,8 @@ export default function App() {
     const available = [...new Map(list.map((item) => [item.id, item])).values()];
     const index = available.findIndex((item) => item.id === movie.id);
     previewSource.current = origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    setPreview({ films: index < 0 ? [movie] : available, position: Math.max(index, 0), feedVersion: shownFeed, initialTrailer, reasons });
+    setPreview({ films: index < 0 ? [movie] : available, position: Math.max(index, 0), feedVersion: shownFeed,
+      rotation: shownRotation, initialTrailer, reasons });
     setFilm(null);
     setQueue(false);
     setSuggest(false);
@@ -1237,6 +1261,13 @@ export default function App() {
     go("compare");
   }
   const updateUser = (s: UserState) => {
+    if (user?.username && user.username === s.username) {
+      const scoreChanged = Object.entries(s.ratings).some(([id, score]) => user.ratings[id] !== score);
+      if (scoreChanged) setRotation((value) => (value + 1) % (2 ** 31));
+      const detailsChanged = Object.entries(s.rating_details).some(([id, details]) =>
+        JSON.stringify(details) !== JSON.stringify(user.rating_details[id]));
+      if (scoreChanged || detailsChanged) void refreshHome();
+    }
     setUser(s);
     setVersion((v) => v + 1);
   };
@@ -1286,6 +1317,7 @@ export default function App() {
       const updated = await api("feedback", { id: movie.id, kind, active });
       setUser(updated);
       setVersion((v) => v + 1);
+      void refreshHome();
       const text = !active
         ? "Действие отменено"
         : kind === "seen"
@@ -1559,7 +1591,7 @@ export default function App() {
                 <HomeDiscovery key={user.username ?? "guest"} version={shownFeed}
                   watchIds={user.watch_ids} hidden={hidden} open={selectFilm} save={(movie) => void mutate(movie, "watch")}
                   feedback={user.username ? reactToMovie : undefined} more={() => go("recs")}
-                  run={(mood) => prefetch(recKey(shownFeed, mood), () => api("recommendations", { mood }))} />
+                  run={(mood) => prefetch(recKey(shownFeed, mood), () => api("recommendations", { mood, rotation: shownRotation }))} />
                 <HomeShelf
                   movies={home.best}
                   open={selectFilm}
@@ -1640,6 +1672,11 @@ export default function App() {
                 mood={mood}
                 setMood={setMood}
                 version={shownFeed}
+                rotation={shownRotation}
+                refresh={() => {
+                  if (preview) closePreview();
+                  setRotation((value) => (value + 1) % (2 ** 31));
+                }}
                 open={open}
                 watchIds={user.watch_ids}
                 save={(movie) => void mutate(movie, "watch")}

@@ -4,6 +4,7 @@ from collections import defaultdict
 from typing import NamedTuple
 
 from cineai.film_metadata import cinematic_facets
+from cineai.franchises import recommendation_group
 from cineai.ratings import CRITERIA
 
 
@@ -45,7 +46,7 @@ def criterion_preferences(index, ratings, detailed, less):
                   if movie_id in ratings and movie_id in index.positions and movie_id not in less]
     if sum(any(value > 0 for value in signal.values()) for _, signal in candidates) < MIN_EXAMPLE_COUNT:
         return {}
-    evidence = defaultdict(list)
+    evidence = defaultdict(dict)
     for movie_id, signals in candidates:
         if not signals:
             continue
@@ -54,10 +55,15 @@ def criterion_preferences(index, ratings, detailed, less):
             criterion = facet["criterion"]
             if criterion in signals:
                 key = (criterion, facet["key"])
-                evidence[key].append((signals[criterion], facet["confidence"], movie, detailed[movie_id][criterion]))
+                group = recommendation_group(movie_id)
+                item = (signals[criterion], facet["confidence"], movie, detailed[movie_id][criterion])
+                current = evidence[key].get(group)
+                if current is None or (abs(item[0] * item[1]), -movie_id) > (abs(current[0] * current[1]), -current[2].id):
+                    evidence[key][group] = item
 
     preferences = {}
-    for key, sources in evidence.items():
+    for key, groups in evidence.items():
+        sources = groups.values()
         positive = [item for item in sources if item[0] > 0]
         if len(positive) < MIN_EXAMPLE_COUNT:
             continue

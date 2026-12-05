@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from cineai.franchises import SERIES, SERIES_BY_FILM, series_cards
+from cineai.franchises import SERIES, SERIES_BY_FILM, distinct_films, recommendation_group, series_cards
 
 
 class SeriesCardsTests(unittest.TestCase):
@@ -34,3 +34,9 @@ class SeriesCardsTests(unittest.TestCase):
 
     def test_every_film_is_in_at_most_one_curated_series(self):
         self.assertEqual(sum(len(ids) for _, ids in SERIES.values()), len(SERIES_BY_FILM))
+
+    def test_batman_adaptations_share_a_recommendation_slot_but_keep_their_timelines(self):
+        self.assertEqual(recommendation_group(272), recommendation_group(324849))
+        self.assertNotEqual(SERIES_BY_FILM.get(272), SERIES_BY_FILM.get(324849))
+        self.assertEqual(list(distinct_films([324849, 155, 59859, 23483, 603])), [324849, 59859, 603])
+        self.assertEqual(list(distinct_films([324849, 268, 603], excluded=[155])), [603])

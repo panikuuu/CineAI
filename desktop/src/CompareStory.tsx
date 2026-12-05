@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft, ArrowUpRight, ChevronDown, Clapperboard, RotateCcw } from "lucide-react";
 import { api, type FilmMetadata, type FilmMetric, type Movie } from "./client";
-import { axisDifference, metricLevel, questions, quizDecision } from "./compare-story";
+import { axisDifference, comparisonQuestions, metricLevel, quizDecision, storyAxes, type QuizQuestion } from "./compare-story";
 import "./compare-story.css";
 
 const sources: Record<FilmMetric["evidence"][number]["source"], string> = {
@@ -13,9 +13,9 @@ const sources: Record<FilmMetric["evidence"][number]["source"], string> = {
   local_review: "отзывы в CineAI",
 };
 
-function Quiz({ movies, profiles, open }: {
+function Quiz({ movies, questions, open }: {
   movies: [Movie, Movie];
-  profiles: readonly (FilmMetadata | undefined)[];
+  questions: readonly QuizQuestion[];
   open: (movie: Movie) => void;
 }) {
   const [answers, setAnswers] = useState<(number | null)[]>([]);
@@ -23,7 +23,7 @@ function Quiz({ movies, profiles, open }: {
   const moved = useRef(false);
   const index = answers.length;
   const question = questions[index];
-  const { winner, compared, reasons } = quizDecision(profiles[0], profiles[1], answers);
+  const { winner, reasons } = quizDecision([movies[0].id, movies[1].id], questions, answers);
   const film = movies.find((item) => item.id === winner);
   const answered = answers.some((answer) => answer != null);
 
@@ -40,10 +40,10 @@ function Quiz({ movies, profiles, open }: {
     <section className="compare-quiz" aria-labelledby="compare-quiz-title">
       <header className="compare-quiz-head">
         <h2 id="compare-quiz-title"><Clapperboard size={17} /> Тест на вечер</h2>
-        <div className="compare-quiz-step" aria-label={question ? `Вопрос ${index + 1} из ${questions.length}` : "Тест завершён"}>
+        {questions.length > 0 && <div className="compare-quiz-step" aria-label={question ? `Вопрос ${index + 1} из ${questions.length}` : "Тест завершён"}>
           {questions.map(({ id }, step) => <i key={id} data-done={step <= index} aria-hidden="true" />)}
           <span aria-hidden="true">{Math.min(index + 1, questions.length)} / {questions.length}</span>
-        </div>
+        </div>}
       </header>
       {question ? (
         <div className="compare-quiz-body" key={question.id}>
@@ -60,24 +60,24 @@ function Quiz({ movies, profiles, open }: {
             <button type="button" className="subtle" onClick={() => update([...answers, null])}>Неважно</button>
           </div>
         </div>
-      ) : (
+      ) : questions.length > 0 ? (
         <div className="compare-quiz-body compare-quiz-result" key="result">
           <h3 ref={heading} tabIndex={-1}>
-            {film ? `На этот вечер — «${film.title}»` : !answered ? "Выбор открыт" : compared ? "Оба фильма подходят примерно одинаково" : "Пока мало данных для выбора"}
+            {film ? `На этот вечер — «${film.title}»` : !answered ? "Выбор открыт" : "Оба фильма подходят примерно одинаково"}
           </h3>
           {film ? (
             <ul aria-label="Что перевесило">
-              {reasons.map(({ axis, label }) => <li key={axis}>{label}</li>)}
+              {reasons.map(({ id, label }) => <li key={id}>{label}</li>)}
             </ul>
           ) : (
-            <p>{!answered ? "Ответьте на существенные для вас вопросы." : compared ? "По вашим ответам ни у одного фильма нет заметного преимущества." : "Чтобы сделать вывод, нужны сопоставимые признаки у обеих картин."}</p>
+            <p>{!answered ? "Ответьте на существенные для вас вопросы." : "По вашим ответам ни у одного фильма нет заметного преимущества."}</p>
           )}
           <div className="compare-quiz-actions">
             <button type="button" className="subtle" onClick={() => update([])}><RotateCcw size={14} /> Пройти заново</button>
             {film && <button type="button" className="button accent" onClick={() => open(film)}>О фильме <ArrowUpRight size={15} /></button>}
           </div>
         </div>
-      )}
+      ) : <p className="compare-quiz-note">У этой пары пока мало подтверждённых различий. Можно сравнить фильмы по шкалам ниже.</p>}
     </section>
   );
 }
@@ -101,10 +101,16 @@ export function CompareStory({ movies, open, version }: {
   }, [key, first.id, second.id]);
 
   const current = result?.key === key ? result : undefined;
-  const profiles = movies.map((movie) => current?.data?.find((row) => row.id === movie.id));
+  const profiles = [first, second].map((movie) => result?.data?.find((row) => row.id === movie.id));
+  const questions = comparisonQuestions(movies, [profiles[0], profiles[1]]);
+  const quizKey = JSON.stringify(questions.map(({ id, options }) => [id, ...options.map(({ label }) => label)]));
   return (
     <>
-      <Quiz movies={movies} profiles={profiles} open={open} />
+      {result ? <Quiz key={quizKey} movies={movies} questions={questions} open={open} /> : (
+        <section className="compare-quiz" aria-label="Тест на вечер" aria-busy="true">
+          <p role="status">Подбираем вопросы для этой пары…</p>
+        </section>
+      )}
       <section className="story-profile" aria-labelledby="story-profile-title" aria-busy={!current}>
         <header>
           <h2 id="story-profile-title">Как устроены фильмы</h2>
@@ -119,7 +125,7 @@ export function CompareStory({ movies, open, version }: {
             <div className="balance-head">
               {movies.map((movie) => <span key={movie.id}><i />{movie.title}</span>)}
             </div>
-            {questions.map(({ id, label }) => {
+            {storyAxes.map(({ id, label }) => {
               const measures = profiles.map((movie) => movie?.metrics[id]);
               const gap = axisDifference(measures[0], measures[1]);
               const marker = 50 + (gap ?? 0) * 46;

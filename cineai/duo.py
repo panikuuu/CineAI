@@ -1,4 +1,5 @@
 """Balance the preferences of everyone attending a movie night."""
+from collections import defaultdict
 import secrets
 
 import numpy as np
@@ -6,6 +7,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 from sqlalchemy.dialects.sqlite import insert
 
 from cineai.film_metadata import film_facets
+from cineai.franchises import distinct_films, recommendation_group
 from cineai.models import db, EveningVote, Mark, Movie, Rating
 from cineai.recommender import get_index, movie_lookup, parts
 
@@ -34,9 +36,15 @@ def explain(candidate, favourite):
 
 def favourites(user_id):
     score = Rating.personal_score
-    return [movie_id for (movie_id,) in db.session.query(Rating.movie_id)
+    rows = (db.session.query(Rating.movie_id)
             .filter(Rating.user_id == user_id, score >= 8)
-            .order_by(score.desc(), Rating.updated.desc(), Rating.movie_id).limit(5)]
+            .order_by(score.desc(), Rating.updated.desc(), Rating.movie_id))
+    selected = {}
+    for (movie_id,) in rows:
+        selected.setdefault(recommendation_group(movie_id), movie_id)
+        if len(selected) == 5:
+            break
+    return list(selected.values())
 
 
 def connect(service, username=None, password=None, token=None):
@@ -112,11 +120,10 @@ def suggest_group(service, viewers, max_runtime=0, watched="all", avoid_genres=N
     ids = members(service, [v.get("token") for v in viewers])
     if watched not in ("all", "any", "off"):
         raise ValueError("Выберите режим учёта просмотренного.")
-    anchors, histories, manual_picks = [], [], set()
+    anchors, histories = [], []
     for viewer, uid in zip(viewers, ids):
         imported = favourites(uid) if uid is not None else []
         manual = selected_ids(viewer["likes"], index.positions, 0 if imported else 2)
-        manual_picks.update(manual)
         anchors.append(list(dict.fromkeys(manual + imported)))
         history = set()
         if uid is not None and watched != "off":
@@ -132,7 +139,58 @@ def suggest_group(service, viewers, max_runtime=0, watched="all", avoid_genres=N
             histories[seat].add(row.movie_id)
     blocked = (set.intersection(*histories) if watched == "all" else
                set.union(*histories) if watched == "any" else set())
-    return rank(index, anchors, max_runtime, blocked | manual_picks, adjustments, avoid_genres)
+    return rank(index, anchors, max_runtime, blocked, adjustments, avoid_genres)
+
+
+def balance_likes(index, likes):
+    """Give every series the same influence, even if a viewer picked several parts."""
+    groups = defaultdict(list)
+    positions = [index.positions[movie_id] for movie_id in likes]
+    for column, movie_id in enumerate(likes):
+        groups[recommendation_group(movie_id)].append(column)
+    similarity = cosine_similarity(index.terms, index.terms[positions])
+    weights = np.empty(len(positions))
+    for columns in groups.values():
+        weights[columns] = 1. / (len(groups) * len(columns))
+    return np.array(positions)[similarity.argmax(axis=1)], similarity @ weights
+
+
+def varied_order(index, ordered, balanced, limit=12):
+    """Prefer variety between similarly good matches, especially adjacent picks."""
+    shortlist = np.array(ordered[:limit * 8], dtype=int)
+    if len(shortlist) < 2:
+        return shortlist.tolist()
+
+    genre_lists = [parts(index.movies[position].genres) for position in shortlist]
+    genres = [set(labels) for labels in genre_lists]
+    primary = np.array([labels[0] if labels else "" for labels in genre_lists])
+    labels = sorted(set().union(*genres))
+    membership = np.array([[genre in row for genre in labels] for row in genres], dtype=float)
+    shared = membership @ membership.T
+    totals = membership.sum(axis=1)
+    union = totals[:, None] + totals - shared
+    genre_overlap = np.divide(shared, union, out=np.zeros_like(shared), where=union > 0)
+    similarity = .60 * cosine_similarity(index.terms[shortlist]) + .40 * genre_overlap
+
+    remaining = balanced[shortlist].copy()
+    penalty = min(.09, .40 * remaining[0])
+    overlap = np.zeros(len(shortlist))
+    last_overlap = np.zeros(len(shortlist))
+    resembles_last = np.zeros(len(shortlist), dtype=bool)
+    selected = []
+    for _ in range(min(limit, len(shortlist))):
+        utility = remaining - penalty * (.55 * overlap + .45 * last_overlap)
+        choice = int(np.argmax(utility))
+        if resembles_last[choice]:
+            alternatives = ~resembles_last & (remaining >= remaining.max() - penalty)
+            if alternatives.any():
+                choice = int(np.argmax(np.where(alternatives, utility, -np.inf)))
+        selected.append(int(shortlist[choice]))
+        remaining[choice] = -np.inf
+        last_overlap = similarity[choice]
+        overlap = np.maximum(overlap, last_overlap)
+        resembles_last = (last_overlap >= .72) | ((primary == primary[choice]) & (primary[choice] != ""))
+    return selected
 
 
 def rank(index, anchors, max_runtime, blocked, adjustments, avoid_genres=None):
@@ -144,10 +202,8 @@ def rank(index, anchors, max_runtime, blocked, adjustments, avoid_genres=None):
         raise ValueError("Укажите список жанров, которые хотите исключить.")
     nearest, scores = [], []
     for likes, votes in zip(anchors, adjustments):
-        positions = [index.positions[i] for i in likes]
-        similarity = cosine_similarity(index.terms, index.terms[positions])
-        nearest.append(np.array(positions)[similarity.argmax(axis=1)])
-        score = similarity.mean(axis=1)
+        closest, score = balance_likes(index, likes)
+        nearest.append(closest)
         if votes:
             # Project a single signed taste vector per viewer onto the catalogue.
             positions = [index.positions[i] for i in votes]
@@ -166,7 +222,11 @@ def rank(index, anchors, max_runtime, blocked, adjustments, avoid_genres=None):
                                    and avoided.intersection(g.casefold() for g in (*parts(movie.genres), *film_facets(movie))))
 
     order = np.lexsort((index.ids, -index.bayes, -balanced))
-    ranked = [pos for pos in order if index.ids[pos] in eligible and weakest[pos] > 0][:12]
+    candidates = (int(index.ids[position]) for position in order
+                  if index.ids[position] in eligible and weakest[position] > 0)
+    chosen_anchors = (movie_id for favourites in anchors for movie_id in favourites)
+    unique = [index.positions[movie_id] for movie_id in distinct_films(candidates, excluded=chosen_anchors)]
+    ranked = varied_order(index, unique, balanced)
     movies = movie_lookup([int(index.ids[pos]) for pos in ranked])
     return [
         {
@@ -183,4 +243,4 @@ def suggest(likes_a, likes_b, max_runtime=0, avoid_genres=None):
         return []
     anchors = [selected_ids(likes, index.positions) for likes in (likes_a, likes_b)]
     return [dict(movie=item["movie"], reason_a=item["reasons"][0], reason_b=item["reasons"][1])
-            for item in rank(index, anchors, max_runtime, set(anchors[0] + anchors[1]), [{}, {}], avoid_genres)]
+            for item in rank(index, anchors, max_runtime, set(), [{}, {}], avoid_genres)]

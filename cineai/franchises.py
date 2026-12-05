@@ -1,7 +1,6 @@
 """Collapse recommendation candidates by curated TMDB film-series membership."""
 
-from cineai.recommender import movie_lookup
-
+from cineai.franchise_aliases import EXTRA_FRANCHISES, FRANCHISE_ALIASES
 
 # IDs are listed in theatrical release order. Distinguish different adaptations,
 # such as Nolan's Batman trilogy and the animated Dark Knight Returns.
@@ -54,13 +53,36 @@ SERIES = {
     "x-men": ("Люди Икс", (36657, 36658, 36668, 2080, 49538, 127585, 246655, 263115)),
     "finding-nemo": ("В поисках Немо и Дори", (12, 127380)),
     "monsters-inc": ("Корпорация монстров", (585, 62211)),
+    **EXTRA_FRANCHISES,
 }
 SERIES_BY_FILM = {film_id: key for key, (_, ids) in SERIES.items() for film_id in ids}
+FAMILY_BY_FILM = {film_id: family for family, ids in FRANCHISE_ALIASES.items() for film_id in ids}
 STORY_ORDER = {
     "wizarding-world": (259316, 338952, 338953, 671, 672, 673, 674, 675, 767, 12444, 12445),
     "middle-earth": (49051, 57158, 122917, 120, 121, 122),
     "star-wars": (1893, 1894, 1895, 12180, 348350, 330459, 11, 1891, 1892, 140607, 181808, 181812),
 }
+
+
+def movie_lookup(ids):
+    from cineai.recommender import movie_lookup as lookup
+
+    return lookup(ids)
+
+
+def recommendation_group(movie_id):
+    """Use a wider family for recommendations and preserve separate timelines."""
+    return FAMILY_BY_FILM.get(movie_id) or SERIES_BY_FILM.get(movie_id, int(movie_id))
+
+
+def distinct_films(ids, excluded=()):
+    """Keep the best ranked representative of each as-yet unrepresented family."""
+    used = {recommendation_group(movie_id) for movie_id in excluded}
+    for movie_id in ids:
+        group = recommendation_group(movie_id)
+        if group not in used:
+            used.add(group)
+            yield movie_id
 
 
 def series_timeline(movie_id):
@@ -77,7 +99,7 @@ def series_timeline(movie_id):
             "story_order": story if story and story != [movie.id for movie in release] else []}
 
 
-def series_cards(ranked, *, limit=12, allowed=None, excluded=()):
+def series_cards(ranked, *, limit=12, allowed=None, excluded=(), excluded_groups=()):
     """Use the highest ranking eligible film as cover, keeping a series in one spot."""
     blocked = set(excluded)
 
@@ -85,7 +107,7 @@ def series_cards(ranked, *, limit=12, allowed=None, excluded=()):
         return movie_id not in blocked and (allowed is None or movie_id in allowed)
 
     selected = []
-    shown = set()
+    shown = set(excluded_groups)
     missing = set()
     for movie, reason in ranked:
         if len(selected) >= limit:
@@ -93,7 +115,7 @@ def series_cards(ranked, *, limit=12, allowed=None, excluded=()):
         if not eligible(movie.id):
             continue
         key = SERIES_BY_FILM.get(movie.id)
-        identity = (key, None) if key else (None, movie.id)
+        identity = recommendation_group(movie.id)
         if identity in shown:
             continue
         shown.add(identity)

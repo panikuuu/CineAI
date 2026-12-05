@@ -89,6 +89,16 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual([k for k, _ in self.index.rank({1: 9}, [3], 10, allowed={1, 2, 3})],
                          [2])
 
+    def test_a_rated_series_counts_once_and_its_other_parts_are_excluded(self):
+        films = [movie(key, "Фэнтези", "магия") for key in (671, 672, 673)] + self.movies
+        index = CatalogIndex(films, self.votes)
+        scores, (_, strengths) = index.content_scores({671: 10, 672: 10}, [])
+        self.assertAlmostEqual(strengths.sum(), 1.)
+        self.assertGreater(scores[index.positions[673]], scores[index.positions[3]])
+        self.assertTrue({671, 672, 673}.isdisjoint(key for key, _ in index.rank({671: 10}, [], 6)))
+        _, (_, recent_strengths) = index.content_scores({671: 10, 1: 10}, [], recent=[671])
+        np.testing.assert_allclose(recent_strengths, [1.4, 1.])
+
 
 if __name__ == "__main__":
     unittest.main()

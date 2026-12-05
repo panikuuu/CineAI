@@ -31,6 +31,13 @@ class AdaptiveTasteTests(unittest.TestCase):
         self.assertNotEqual(next_movie(self.index, self.movies, set(), set(), {1}).id, 1)
         self.assertIsNone(next_movie(self.index, self.movies, set(), set(), set(range(SWIPE_LIMIT))))
 
+    def test_once_a_franchise_is_seen_other_parts_leave_the_onboarding_pool(self):
+        movies = [film(671, "Фэнтези", "магия и школа"), film(672, "Фэнтези", "магия и школа"),
+                  film(259316, "Фэнтези", "магия и школа"), film(3, "Комедия", "отпуск")]
+        index = CatalogIndex(movies, pd.DataFrame(columns=["userId", "tmdbId", "rating"]))
+        for likes, dislikes in (({671}, set()), (set(), {671}), (set(), set())):
+            self.assertEqual(next_movie(index, movies, likes, dislikes, {671}).id, 3)
+
     def test_feedback_suppresses_similar_titles_without_new_ratings(self):
         ranked = self.index.rank({}, [], 8, seen={3}, less={1})
         self.assertEqual([item[0] for item in ranked], [4, 2])
@@ -46,6 +53,33 @@ class AdaptiveTasteTests(unittest.TestCase):
 
 
 class TastePersistenceTests(unittest.TestCase):
+    def test_feed_rotates_visible_candidates_without_repeating_known_franchises(self):
+        with tempfile.TemporaryDirectory() as directory:
+            storage = Path(directory)
+            with application(storage).app_context():
+                db.create_all()
+                ids = [671, 672, 673, 259316, *range(700001, 700040)]
+                db.session.add_all([Movie(**vars(film(key, "Фэнтези", "магия и приключения"))) for key in ids])
+                db.session.commit()
+                service = Service(storage)
+                service.register("Зритель", "пароль-для-теста")
+                service.onboard_swipes([671], [])
+                initial = service.recommendations(rotation=0)
+                changed = service.recommendations(rotation=1)
+                first = lambda feed: [card["movie"].id for card in feed["series"][:6]]
+                self.assertEqual(first(initial)[:2], first(changed)[:2])
+                self.assertGreaterEqual(len(set(first(changed)) - set(first(initial))), 3)
+                self.assertEqual(first(changed), first(service.recommendations(rotation=1)))
+                for feed in (initial, changed):
+                    all_cards = feed["series"] + feed["discovery"] + [card for _, shelf in feed["anchor_series"] for card in shelf]
+                    shown = [card["movie"].id for card in all_cards]
+                    self.assertTrue(set(ids[:4]).isdisjoint(shown))
+                    self.assertEqual(len(shown), len(set(shown)))
+                self.assertTrue(set(ids[1:4]).isdisjoint(m.id for m in service.detail(671)["similar_movies"]))
+                self.assertTrue(set(ids[:4]).isdisjoint(m.id for m, _ in service.tonight()))
+                db.session.remove()
+                db.engine.dispose()
+
     def test_swipe_and_feed_feedback_survive_session_restore(self):
         with tempfile.TemporaryDirectory() as directory:
             storage = Path(directory)

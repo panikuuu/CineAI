@@ -73,10 +73,11 @@ def choose(service, query, russian_ids):
         allowed.add(movie.id)
         if included and included <= native:
             explicit_matches.add(movie.id)
-    hidden = service.seen_ids | service.less_ids | service.user_ratings.keys()
-    allowed -= hidden
-    if len(explicit_matches - hidden) >= 3:
-        allowed = explicit_matches - hidden
+    allowed = service.unseen_series(allowed)
+    native_matches = explicit_matches & allowed
+    from cineai.franchises import distinct_films
+    if len(list(distinct_films(native_matches))) >= 3:
+        allowed = native_matches
     if not (included or excluded or gentle or russian):
         index = recommender.get_index()
         if index is not None:

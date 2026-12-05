@@ -61,7 +61,7 @@
 
 .compare-quiz-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
 }
 
@@ -76,8 +76,10 @@
 }
 
 .compare-quiz-options button:hover { background: #43332c; border-color: #ba9277; }
+.compare-quiz-options button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .compare-quiz-actions { margin-top: 10px; }
 .compare-quiz-actions .subtle:disabled { visibility: hidden; }
+.compare-quiz-note { color: var(--dim); margin-top: 12px; }
 
 .compare-quiz-result p {
   color: var(--dim);

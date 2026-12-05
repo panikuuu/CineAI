@@ -3,6 +3,8 @@
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 
+from cineai.franchises import recommendation_group
+
 
 SWIPE_LIMIT = 12
 
@@ -30,8 +32,9 @@ def swipe_ids(likes, dislikes, passed=None):
 def next_movie(index, movies, likes, dislikes, answered):
     if index is None or len(answered) >= SWIPE_LIMIT:
         return None
+    used_groups = {recommendation_group(key) for key in answered}
     candidates = [movie for movie in movies
-                  if movie.id not in answered and movie.id in index.positions]
+                  if recommendation_group(movie.id) not in used_groups and movie.id in index.positions]
     if not candidates:
         return None
 
@@ -42,13 +45,13 @@ def next_movie(index, movies, likes, dislikes, answered):
     score = base
     content, _ = index.content_scores({}, sorted(likes), sorted(dislikes))
     if content is not None:
-        score = .48 * base + .52 * content[positions]
+        score = .60 * base + .40 * content[positions]
 
     # Regularly try a different part of the catalogue so a single answer
     # cannot fill the whole deck with close variants of the same film.
-    if answered and (content is None or len(answered) % 3 == 2):
+    if answered:
         shown = [index.positions[key] for key in sorted(answered) if key in index.positions]
         if shown:
             overlap = cosine_similarity(index.terms[positions], index.terms[shown]).max(axis=1)
-            score = score - .17 * overlap
+            score = score - (.25 if len(answered) % 3 == 2 else .16) * overlap
     return candidates[int(np.argmax(score))]

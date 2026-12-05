@@ -3,6 +3,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 from cineai.film_metadata import film_facets
+from cineai.franchises import recommendation_group
 from cineai.models import DiscoverySignal, RecentView, db
 from cineai.recommender import movie_lookup, parts
 
@@ -28,7 +29,8 @@ def browse_weights(user_id):
                                             DiscoverySignal.updated >= cutoff).all()
     movies = movie_lookup([row.movie_id for row in recent])
     subjects = {key: movie_topics(movie) for key, movie in movies.items()}
-    count = Counter(topic for topics in subjects.values() for topic in topics)
+    count = Counter(topic for topic, _ in {(topic, recommendation_group(key))
+                                          for key, topics in subjects.items() for topic in topics})
     searches = {row.key for row in activity if row.kind == "search"}
     trailers = {int(row.key) for row in activity if row.kind == "trailer"}
     weights = {}

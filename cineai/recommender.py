@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+from itertools import islice
 from threading import RLock
 
 import numpy as np
@@ -12,6 +13,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from cineai.criterion_taste import EXPLANATION_THRESHOLD, MAX_BONUS, criterion_explanation, criterion_match, criterion_preferences
+from cineai.franchises import distinct_films, recommendation_group
 from cineai.film_metadata import cinematic_facets
 from cineai.latent_taste import LatentTaste
 from cineai.paths import DATA
@@ -86,7 +88,7 @@ class CatalogIndex:
         self._latent = None
         self._cinematic_facets = {}
 
-    def content_scores(self, ratings, picks, less=(), interests=None):
+    def content_scores(self, ratings, picks, less=(), interests=None, recent=()):
         profile = {key: value for key, value in (interests or {}).items() if key in self.positions}
         profile.update({key: .78 for key in picks if key in self.positions})
         profile.update({key: (value - 5.5) / 4.5 for key, value in ratings.items()
@@ -97,7 +99,13 @@ class CatalogIndex:
         anchors = np.array([self.positions[key] for key in profile], dtype=int)
         if not len(anchors):
             return None, None
-        taste = np.array(list(profile.values()))
+        recent = set(recent)
+        group_sizes = {}
+        for key in profile:
+            group = recommendation_group(key)
+            group_sizes[group] = group_sizes.get(group, 0) + 1
+        taste = np.array([value * (1.4 if key in recent else 1.) / group_sizes[recommendation_group(key)]
+                          for key, value in profile.items()])
         # TF-IDF rows have unit norm, so their dot products equal cosine similarity.
         # Sum the signed anchor vectors first, avoiding a movies-by-history dense matrix.
         profile_vector = self.terms[anchors].T @ taste
@@ -203,12 +211,15 @@ class CatalogIndex:
 
     def rank(self, ratings, picks, limit, weights=None, live=None, excluded_row=None, allowed=None,
              seen=(), less=(), review_boost=None, short_history=True, learned_taste=True, interests=None,
-             detailed=None):
+             detailed=None, recent=()):
         weights = DEFAULT_WEIGHTS if weights is None else weights
-        content, anchors = self.content_scores(ratings, picks, less, interests)
-        cf, supported = self.collaborative_scores(ratings, live, excluded_row)
+        content, anchors = self.content_scores(ratings, picks, less, interests, recent)
+        eligible_ratings = (key for key in ratings if key in self.positions)
+        unique_ratings = {key: ratings[key] for key in distinct_films(
+            sorted(eligible_ratings, key=lambda key: (-abs(ratings[key] - 5.5), key)))}
+        cf, supported = self.collaborative_scores(unique_ratings, live, excluded_row)
         wc = weights["CONTENT"] if content is not None else 0.
-        wf = weights["CF"] * len(ratings) / (len(ratings) + 5.)
+        wf = weights["CF"] * len(unique_ratings) / (len(unique_ratings) + 5.)
         cf_weight = wf * supported if supported is not None else 0.
         wb = weights["BAYES"]
         numerator = wb * self.bayes / 10
@@ -221,7 +232,8 @@ class CatalogIndex:
         short, cohort_anchors = None, None
         short_weight = .35 * min(1., weights["CF"] / DEFAULT_WEIGHTS["CF"])
         if short_history and short_weight:
-            short, cohort_anchors = self.short_history_scores(ratings, picks, excluded_row)
+            unique_picks = list(distinct_films((key for key in picks if key in self.positions), unique_ratings))
+            short, cohort_anchors = self.short_history_scores(unique_ratings, unique_picks, excluded_row)
             if short is not None:
                 blended += short_weight * short
         latent_bonus = None
@@ -229,7 +241,7 @@ class CatalogIndex:
             anchor_ids, strengths = anchors
             strong = set(ratings) | set(picks) | set(less)
             strong.update(key for key, value in (interests or {}).items() if value >= .4)
-            count = sum(key in self.positions for key in strong)
+            count = len({recommendation_group(key) for key in strong if key in self.positions})
             weight_scale = min(1., weights["CF"] / DEFAULT_WEIGHTS["CF"])
             if 0 < count < 3 and self.approvals.nnz:
                 blended += weight_scale * (3 - count) * .05 * self.approval_prior
@@ -238,19 +250,21 @@ class CatalogIndex:
                 strength = weight_scale * min(2., (count - 2) / 9.)
                 latent_bonus = strength * taste_model.score(anchor_ids, strengths)
                 blended += latent_bonus
-        blocked = set(ratings) | set(picks) | set(seen) | set(less)
+        blocked = {recommendation_group(key) for key in (*ratings, *picks, *seen, *less)}
         review_boost = review_boost or {}
         for movie_id, (amount, _) in review_boost.items():
             if movie_id in self.positions:
                 blended[self.positions[movie_id]] += amount
-        order = [idx for idx in np.lexsort((self.ids, -blended)) if self.ids[idx] not in blocked and (allowed is None or self.ids[idx] in allowed)]
+        order = [idx for idx in np.lexsort((self.ids, -blended))
+                 if recommendation_group(self.ids[idx]) not in blocked and (allowed is None or self.ids[idx] in allowed)]
         limit = max(0, limit)
         criterion_reasons = {}
         preferences = criterion_preferences(self, ratings, detailed, less)
         if preferences and limit and order:
             # A bounded bonus cannot promote any movie below this shortlist cutoff.
             top = max(40, 4 * limit) if wc or wf else limit
-            cutoff = blended[order[min(top, len(order)) - 1]] - MAX_BONUS
+            distinct = list(distinct_films(self.ids[idx] for idx in order))
+            cutoff = blended[self.positions[distinct[min(top, len(distinct)) - 1]]] - MAX_BONUS
             with INDEX_LOCK:
                 for idx in order:
                     if blended[idx] < cutoff:
@@ -262,6 +276,7 @@ class CatalogIndex:
                     if bonus >= EXPLANATION_THRESHOLD:
                         criterion_reasons[idx] = criterion_explanation(facet, preferences[facet["criterion"], facet["key"]])
             order.sort(key=lambda idx: (-blended[idx], self.ids[idx]))
+        order = [self.positions[key] for key in distinct_films(self.ids[idx] for idx in order)]
         ranked = self.diversify(order, blended, limit) if wc or wf else order[:limit]
         results = []
         for idx in ranked:
@@ -336,12 +351,12 @@ def top(limit=12, allowed=None):
     if index is None:
         return []
     order = index.ids[np.lexsort((index.ids, -index.bayes))]
-    ranked = [int(key) for key in order if allowed is None or key in allowed][:max(0, limit)]
+    ranked = list(islice(distinct_films(int(key) for key in order if allowed is None or key in allowed), max(0, limit)))
     movies = movie_lookup(ranked)
     return [movies[key] for key in ranked]
 
 
-def similar(movie_id, limit=8, less=()):
+def similar(movie_id, limit=8, less=(), excluded=(), allowed=None):
     index = get_index()
     if index is None or movie_id not in index.positions:
         return []
@@ -352,13 +367,14 @@ def similar(movie_id, limit=8, less=()):
         negative_profile = np.asarray(index.terms[negative_positions].mean(axis=0)).ravel()
         scores -= .45 * (index.terms @ negative_profile)
     order = np.lexsort((index.ids, -index.bayes, -scores))
-    ids = [int(index.ids[i]) for i in order if i != pos and scores[i] > 0][:max(0, limit)]
+    candidates = (int(index.ids[i]) for i in order if scores[i] > 0 and (allowed is None or index.ids[i] in allowed))
+    ids = list(islice(distinct_films(candidates, (movie_id, *less, *excluded)), max(0, limit)))
     movies = movie_lookup(ids)
     return [movies[key] for key in ids]
 
 
 def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), less=(), review_boost=None, interests=None,
-              detailed=None):
+              detailed=None, recent=()):
     from cineai.models import Rating, db
     index = get_index()
     if index is None:
@@ -376,6 +392,6 @@ def recommend(ratings, picks, limit=12, user_id=None, allowed=None, seen=(), les
     if any(not np.isfinite(value) or value < 0 for value in weights.values()):
         raise ValueError("Recommendation weights must be finite and nonnegative")
     ranked = index.rank(ratings, picks, limit, weights, live, allowed=allowed, seen=seen, less=less,
-                        review_boost=review_boost, interests=interests, detailed=detailed)
+                        review_boost=review_boost, interests=interests, detailed=detailed, recent=recent)
     movies = movie_lookup([key for key, _ in ranked])
     return [(movies[key], explanation) for key, explanation in ranked]

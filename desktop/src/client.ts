@@ -100,7 +100,19 @@ export type FilmMetric = {
   uncertainty: number;
   evidence: { label: string; source: "genre" | "tag" | "plot_tag" | "overview" | "public_review" | "local_review" }[];
 };
-export type FilmMetadata = { id: number; facets: string[]; metrics: Record<FilmMetricKey, FilmMetric> };
+export type CinematicFacet = {
+  key: string;
+  label: string;
+  criterion: "story" | "acting" | "direction" | "visual_sound" | "atmosphere";
+  confidence: number;
+  sources?: string[];
+};
+export type FilmMetadata = {
+  id: number;
+  facets: string[];
+  metrics: Record<FilmMetricKey, FilmMetric>;
+  cinematic_facets?: CinematicFacet[];
+};
 export type DuoMatch = { movie: Movie; reason_a: string; reason_b: string };
 export type GroupMatch = { movie: Movie; reasons: string[] };
 export type EveningProfile = { username: string; token: string; favourites: Movie[] };
@@ -124,7 +136,7 @@ type Rpc = {
   detail: [Selection, Detail];
   record_view: [Selection, null];
   record_interest: [{ kind: "trailer"; value: number } | { kind: "search"; value: string }, null];
-  recommendations: [{ mood?: string }, Recommendations];
+  recommendations: [{ mood?: string; rotation?: number }, Recommendations];
   onboarding_movies: [undefined, Movie[]];
   onboard: [{ ids: number[] }, UserState];
   login: [Credentials, UserState];

@@ -18,7 +18,7 @@ from cineai.models import db, LoginSession, Mark, Movie, Rating, RecentView, Use
 import cineai.recommender as recommender
 from cineai.taste import next_movie, swipe_ids
 from cineai.reviews import review_adjustments
-from cineai.franchises import SERIES, SERIES_BY_FILM, series_cards, series_timeline
+from cineai.franchises import distinct_films, recommendation_group, series_cards, series_timeline
 from cineai.film_metadata import film_facets
 from cineai.discovery import browse_weights, remember
 from cineai.paths import DATA
@@ -64,7 +64,7 @@ def daily_hit_rotation():
     rotation, used = [], set()
     for movie, _ in ranked:
         film_id = movie["id"]
-        group = SERIES_BY_FILM.get(film_id, film_id)
+        group = recommendation_group(film_id)
         if group not in used:
             rotation.append(film_id)
             used.add(group)
@@ -255,11 +255,23 @@ class Service:
             interests.update(dict.fromkeys(self.favorite_ids | self._marks("more"), .8))
         if not (ratings or picks or less or interests):
             return []
+        cutoff = datetime.utcnow() - timedelta(days=14)
+        latest = sorted((record for record in records if record.updated >= cutoff),
+                        key=lambda record: (record.updated, record.movie_id), reverse=True)
+        recent = list(distinct_films(record.movie_id for record in latest))[:5]
         return recommender.recommend(
             ratings, sorted(picks), limit=limit, user_id=self.user.id if self.user else None,
             allowed=allowed, seen=seen, less=less, review_boost=review_adjustments(self, ratings),
-            interests=interests, detailed=detailed,
+            interests=interests, detailed=detailed, recent=recent,
         )
+
+    def known_recommendation_ids(self):
+        return set(self.user_ratings) | self._marks("pick") | self.seen_ids | self.less_ids
+
+    def unseen_series(self, allowed=None):
+        blocked = {recommendation_group(key) for key in self.known_recommendation_ids()}
+        pool = (movie.id for movie in self._catalogue()) if allowed is None else allowed
+        return {key for key in pool if recommendation_group(key) not in blocked}
 
     def home(self):
         catalogue = self._catalogue()
@@ -274,9 +286,9 @@ class Service:
         lead = [lead_pool[today % len(lead_pool)]] if lead_pool else []
         related = self._rank_for_user(32, media_ids)
         alternatives = []
-        used = {SERIES_BY_FILM.get(movie.id, movie.id) for movie in lead}
+        used = {recommendation_group(movie.id) for movie in lead}
         for movie, _ in related:
-            group = SERIES_BY_FILM.get(movie.id, movie.id)
+            group = recommendation_group(movie.id)
             if group not in used:
                 alternatives.append(movie)
                 used.add(group)
@@ -284,52 +296,59 @@ class Service:
                 break
         exploratory = sorted(featured, key=lambda movie: movie.votes)[len(featured) // 9:]
         Random(today).shuffle(exploratory)
-        hidden = self.seen_ids | self.less_ids | self.user_ratings.keys()
+        available = self.unseen_series()
         for movie in exploratory:
             if len(alternatives) == 5:
                 break
-            group = SERIES_BY_FILM.get(movie.id, movie.id)
-            if group not in used and movie.id not in hidden:
+            group = recommendation_group(movie.id)
+            if group not in used and movie.id in available:
                 alternatives.append(movie)
                 used.add(group)
         recent_ids = ([row.movie_id for row in RecentView.query.filter_by(user_id=self.user.id)
                        .order_by(RecentView.opened.desc()).limit(12)] if self.user else self.guest_history)
         genres = Counter(g for m in catalogue for g in (m.genres or "").split("|") if g)
-        collections = {g: [m for m in catalogue if g in (m.genres or "").split("|")][:12]
+        collections = {g: [movies[key] for key in distinct_films(
+                            m.id for m in catalogue if m.id in available and g in recommender.parts(m.genres))][:12]
                        for g, _ in genres.most_common(4)}
-        russian = [movie for movie in catalogue if movie.id in russian_catalogue_ids()]
+        russian = [movies[key] for key in distinct_films(m.id for m in catalogue
+                  if m.id in available and m.id in russian_catalogue_ids())][:12]
         if russian:
-            collections[RUSSIAN_SECTION] = russian[:12]
-        return dict(featured=lead + alternatives, best=recommender.top(),
+            collections[RUSSIAN_SECTION] = russian
+        return dict(featured=lead + alternatives, best=recommender.top(allowed=available),
                     collections=collections, recent=[movies[i] for i in recent_ids if i in movies])
 
-    def recommendations(self, mood=""):
+    def recommendations(self, mood="", rotation=0):
+        if type(rotation) is not int or not 0 <= rotation < 2 ** 31:
+            raise ValueError("Некорректный номер подборки.")
         allowed = None
         if mood in MOODS:
             allowed = {movie.id for movie in self._catalogue()
                        if MOODS[mood].intersection((movie.genres or "").split("|"))}
         ratings, picks = self.user_ratings, sorted(self._marks("pick"))
-        seen, less = self.seen_ids, self.less_ids
-        ranked = self._rank_for_user(48, allowed)
-        excluded = set(ratings) | set(picks) | seen | less
-        available = allowed
-        if excluded:
-            available = (available - excluded if available is not None else
-                         {movie.id for movie in self._catalogue()} - excluded)
+        less = self.less_ids
+        available = self.unseen_series(allowed)
+        ranked = self._rank_for_user(48, available)
         best = recommender.top(limit=36, allowed=available)
         basis = ranked or [(movie, "Оценка зрителей с учётом числа голосов.") for movie in best]
+        if len(basis) > 12:
+            # Keep two reliable picks and bring four other well-ranked choices into the first six.
+            head, pool = basis[:2], basis[2:34]
+            offset = (4 * rotation) % len(pool)
+            window = (pool[offset:] + pool[:offset])[:4]
+            shown = {movie.id for movie, _ in window}
+            basis = head + window + [item for item in basis[2:] if item[0].id not in shown]
         main_cards = series_cards(basis, allowed=available)
-        established = {SERIES_BY_FILM.get(card["movie"].id, card["movie"].id) for card in main_cards}
+        established = {recommendation_group(card["movie"].id) for card in main_cards}
         russian = russian_catalogue_ids()
         strong = [i for i in sorted(ratings, key=ratings.get, reverse=True) if ratings[i] >= 8]
         preferred = strong + sorted(self.favorite_ids | self._marks("more")) + [p for p in picks if p not in ratings]
-        positive = [i for i in dict.fromkeys(preferred) if i not in less and ratings.get(i, 10) >= 8]
+        positive = list(distinct_films(i for i in preferred if i not in less and ratings.get(i, 10) >= 8))
         overlooked = {movie.id for movie in self._catalogue()
-                       if SERIES_BY_FILM.get(movie.id, movie.id) not in established
+                       if recommendation_group(movie.id) not in established
                        and (movie.id in russian or 180 <= (movie.votes or 0) <= 2400)}
-        if available is not None:
-            overlooked &= available
-        related = {movie.id for anchor in positive[:3] for movie in recommender.similar(anchor, limit=240, less=less)}
+        overlooked &= available
+        related = {movie.id for anchor in positive[:3]
+                   for movie in recommender.similar(anchor, limit=240, less=less, allowed=available)}
         if related and len(overlooked & related) >= 5:
             overlooked &= related
         gems = self._rank_for_user(20, overlooked) if ranked else []
@@ -343,28 +362,22 @@ class Service:
                 main_cards.pop()
                 inserted.add(card["movie"].id)
         discovery = [card for card in discovery if card["movie"].id not in inserted]
-        used = set(excluded)
-
-        def remember(cards):
-            for item in cards:
-                group = item["series"]
-                if group:
-                    used.update(SERIES[group["id"]][1])
-                else:
-                    used.add(item["movie"].id)
-
-        remember(main_cards)
+        used = {recommendation_group(item["movie"].id) for item in main_cards + discovery}
         anchors = []
         anchor_series = []
         for i in positive[:2]:
-            matches = recommender.similar(i, limit=60, less=less)
-            cards = series_cards([(m, "") for m in matches], limit=10, allowed=available, excluded=used)
+            anchor = db.session.get(Movie, i)
+            if anchor is None:
+                continue
+            matches = recommender.similar(i, limit=60, less=less, allowed=available)
+            cards = series_cards([(m, f"По содержанию похож на «{anchor.title}».") for m in matches],
+                                 limit=10, allowed=available, excluded_groups=used)
             if cards:
-                anchor = db.session.get(Movie, i)
                 anchors.append((anchor, [item["movie"] for item in cards]))
                 anchor_series.append((anchor, cards))
-                remember(cards)
-        return dict(for_you=ranked[:12], moods=list(MOODS), best=best[:12], anchors=anchors,
+                used.update(recommendation_group(item["movie"].id) for item in cards)
+        for_you = [(item["movie"], item["reason"]) for item in main_cards] if ranked else []
+        return dict(for_you=for_you, moods=list(MOODS), best=best[:12], anchors=anchors,
                     series=main_cards, anchor_series=anchor_series, discovery=discovery)
 
     def tonight(self, mood="", minutes=120):
@@ -379,9 +392,7 @@ class Service:
             if movie.runtime and 0 < movie.runtime <= minutes
             and (styles is None or styles.intersection((movie.genres or "").split("|")))
         }
-        ratings, picks = self.user_ratings, self._marks("pick")
-        seen, less = self.seen_ids, self.less_ids
-        available = allowed - seen - less - picks - ratings.keys()
+        available = self.unseen_series(allowed)
         personal = self._rank_for_user(3, available)
         if personal:
             return personal
@@ -412,23 +423,24 @@ class Service:
         movie = db.session.get(Movie, id)
         if not movie:
             raise ValueError("Фильм не найден.")
-        related = recommender.similar(id, limit=48, less=self.less_ids)
-        blocked = self.seen_ids | self.less_ids | self.user_ratings.keys()
-        candidates = [item for item in related if item.id not in blocked]
+        candidates = recommender.similar(id, limit=48, less=self.less_ids, excluded=self.known_recommendation_ids())
         ranked = self._rank_for_user(len(candidates), {item.id for item in candidates}) if candidates else []
         priority = {item.id: i for i, (item, _) in enumerate(ranked)}
         context = sorted(enumerate(candidates), key=lambda pair: 3 * pair[0] + priority.get(pair[1].id, pair[0]))
         why = {item.id: reason for item, reason in ranked}
         grouped = series_cards([(item, why.get(item.id) or f"По содержанию похож на «{movie.title}».")
-                                for _, item in context], limit=6, excluded=set(blocked) | {id})
-        return dict(movie=movie, similar_movies=related[:8], franchise=series_timeline(id), next_to_watch=grouped)
+                                for _, item in context], limit=6, allowed=self.unseen_series(),
+                               excluded_groups={recommendation_group(id)})
+        return dict(movie=movie, similar_movies=candidates[:8], franchise=series_timeline(id), next_to_watch=grouped)
 
     def onboarding_movies(self):
-        selected, counts = [], Counter()
+        selected, counts, used = [], Counter(), set()
         for movie in self._catalogue():
             genre = (movie.genres or "").split("|")[0]
-            if counts[genre] < 4:
+            group = recommendation_group(movie.id)
+            if counts[genre] < 4 and group not in used:
                 selected.append(movie)
+                used.add(group)
                 counts[genre] += 1
             if len(selected) == 24:
                 break

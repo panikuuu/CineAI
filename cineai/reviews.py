@@ -13,6 +13,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from cineai.models import Movie, Rating, Review, User, db
+from cineai.franchises import recommendation_group
 from cineai.ratings import UNSET, rating_values, upsert_rating
 from cineai.recommender import get_index
 
@@ -93,15 +94,16 @@ def delete_review(service, id):
 def related_reviewers(user_id, ratings):
     if len(ratings) < 2:
         return {}
-    differences = defaultdict(list)
+    differences = defaultdict(lambda: defaultdict(list))
     for viewer, movie, value in db.session.query(Rating.user_id, Rating.movie_id, Rating.value).filter(
         Rating.user_id != user_id, Rating.movie_id.in_(ratings),
         Rating.user_id.in_(db.session.query(Review.user_id)),
     ):
-        differences[viewer].append(abs(ratings[movie] - value))
+        differences[viewer][recommendation_group(movie)].append(abs(ratings[movie] - value))
+    averages = {viewer: [sum(gaps) / len(gaps) for gaps in groups.values()] for viewer, groups in differences.items()}
     return {
         viewer: min(1, len(gaps) / 4) * (1 - sum(gaps) / len(gaps) / 3)
-        for viewer, gaps in differences.items()
+        for viewer, gaps in averages.items()
         if len(gaps) >= 2 and sum(gaps) / len(gaps) <= 2
     }
 
@@ -113,7 +115,14 @@ def review_adjustments(service, ratings):
     if index is None:
         return {}
     user_id = service.user.id
-    own = Review.query.filter_by(user_id=user_id).order_by(Review.updated.desc()).limit(16).all()
+    own, used = [], set()
+    for review in Review.query.filter_by(user_id=user_id).order_by(Review.updated.desc(), Review.movie_id):
+        group = recommendation_group(review.movie_id)
+        if group not in used:
+            own.append(review)
+            used.add(group)
+        if len(own) == 16:
+            break
     boost = {}
     if own:
         scores = np.array([(ratings.get(r.movie_id, 5.5) - 5.5) / 4.5 for r in own])
