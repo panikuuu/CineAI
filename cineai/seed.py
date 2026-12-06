@@ -19,7 +19,7 @@ from cineai.paths import DATA
 IMAGE_BASE = "https://image.tmdb.org/t/p/"
 
 
-BUNDLED_CATALOGS = ("catalog.json.gz", "russian-catalog.json.gz")
+BUNDLED_CATALOGS = ("catalog.json.gz", "russian-catalog.json.gz", "popular-catalog.json.gz")
 
 
 def seed_catalog():

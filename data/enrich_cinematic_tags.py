@@ -11,6 +11,7 @@ import re
 from zipfile import ZipFile
 
 from cineai.film_traits import CINEMATIC_MPST_TAGS
+from cineai.seed import BUNDLED_CATALOGS
 
 
 DATA = Path(__file__).resolve().parent
@@ -19,7 +20,8 @@ IMDB_URL = re.compile(r"\btt(\d{7,})\b")
 
 def imdb_index(links_path):
     candidates = defaultdict(set)
-    for path in (DATA / "catalog.json.gz", DATA / "russian-catalog.json.gz"):
+    for name in BUNDLED_CATALOGS:
+        path = DATA / name
         with gzip.open(path, "rt", encoding="utf-8") as source:
             for movie in json.load(source):
                 terms = f"{movie['poster_url']} {movie['backdrop_url']}"

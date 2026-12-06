@@ -16,6 +16,7 @@ from time import sleep
 import requests
 
 from cineai.film_traits import review_signals, WIKIDATA_GENRES
+from cineai.seed import BUNDLED_CATALOGS
 
 
 DATA = Path(__file__).resolve().parent
@@ -34,7 +35,7 @@ MPST_TRAITS = {
 
 def catalog_ids():
     ids = set()
-    for filename in ("catalog.json.gz", "russian-catalog.json.gz"):
+    for filename in BUNDLED_CATALOGS:
         with gzip.open(DATA / filename, "rt", encoding="utf-8") as stream:
             ids.update(movie["id"] for movie in json.load(stream))
     return sorted(ids)

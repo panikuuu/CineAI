@@ -9,7 +9,7 @@ a = Analysis(
     datas=[(str(data / name), "data") for name in (
         "catalog.json.gz", "ratings.csv.gz", "MovieLens-README.txt", "SOURCES.md",
         "review-headlines.json", "russian-catalog.json.gz", "film-metadata.json.gz",
-        "movie-media.json", "film-gallery.json",
+        "movie-media.json", "film-gallery.json", "popular-catalog.json.gz", "review-excerpts.json.gz",
     )],
     hiddenimports=["sklearn.utils._weight_vector"],
     excludes=["tkinter", "_tkinter", "pyi_splash", "cineai.legacy",

@@ -9,6 +9,7 @@ import {
 import {
   ArrowRight,
   ArrowUpRight,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -23,6 +24,7 @@ import {
   LoaderCircle,
   LogOut,
   Menu,
+  Moon,
   PanelLeftClose,
   PanelsTopLeft,
   Plus,
@@ -675,6 +677,8 @@ function FilmDetail({
   close,
   user,
   mark,
+  planned,
+  plan,
   compare,
   open,
   person,
@@ -687,6 +691,8 @@ function FilmDetail({
   close: () => void;
   user: UserState;
   mark: (m: Movie, k: Mark) => void;
+  planned: boolean;
+  plan: (m: Movie) => void;
   compare: (m: Movie) => void;
   open: (m: Movie) => void;
   person: (q: string) => void;
@@ -700,7 +706,9 @@ function FilmDetail({
   );
   const media = useResource(`media:${movie.id}`, () => movieMedia(movie.id));
   const current = result.data?.movie.id === movie.id ? result.data : undefined;
-  const facets = (movie.facets ?? []).filter((genre) => !parts(movie.genres).includes(genre));
+  const genres = parts(movie.genres);
+  const facets = (movie.facets ?? []).filter((genre) => !genres.includes(genre));
+  const metadata = [movie.year, duration(movie.runtime), genres.join(", ")].filter(Boolean);
   const names = (raw: string) =>
     parts(raw).map((n) => (
       <button
@@ -712,29 +720,15 @@ function FilmDetail({
       </button>
     ));
   return (
-    <Modal title="Карточка фильма" close={close} wide>
-      <div className="modal-body">
-        <FilmHeader movie={movie} media={media.data} onTrailer={() => onTrailer(movie)}>
-            <div className="detail-meta">
-              {movie.year} <span>·</span> {duration(movie.runtime) || "Кино"}
-            </div>
-            <h2>{movie.title}</h2>
-            {movie.original_title !== movie.title && (
-              <p className="muted">{movie.original_title}</p>
-            )}
-            <div className="chips static">
-              {parts(movie.genres).map((g) => (
-                <span key={g}>{g}</span>
-              ))}
-            </div>
-            <p className="detail-rating">
-              <span className="rating">
-                <Star size={17} fill="currentColor" />
-                {rating(movie.rating)}
-              </span>
-              <span>{movie.votes.toLocaleString("ru-RU")} голосов</span>
-            </p>
-            <div className="actions">
+    <Modal title={movie.title} close={close} wide>
+      <div className="film-panorama">
+        <FilmHeader movie={movie} media={media.data} onTrailer={() => onTrailer(movie)}
+          actions={(
+            <>
+              <button type="button" className={`button${planned ? " marked" : ""}`} aria-pressed={planned} onClick={() => plan(movie)}>
+                {planned ? <Check size={16} /> : <Moon size={16} />}
+                {planned ? "В списке на вечер" : "На вечер"}
+              </button>
               <MarkButton
                 kind="watch"
                 active={user.watch_ids.includes(movie.id)}
@@ -745,37 +739,56 @@ function FilmDetail({
                 active={user.favorite_ids.includes(movie.id)}
                 run={() => mark(movie, "favorite")}
               />
-              <button className="button" onClick={() => compare(movie)}>
+              <button type="button" className="button" onClick={() => compare(movie)}>
                 <PanelsTopLeft size={15} />
                 Сравнить
               </button>
-            </div>
+            </>
+          )}>
+          {movie.original_title && movie.original_title !== movie.title && (
+            <p className="film-original">{movie.original_title}</p>
+          )}
+          <h2>{movie.title}</h2>
+          <div className="film-cover-metadata">
+            {movie.rating > 0 && (
+              <span className="rating" title={`${movie.votes.toLocaleString("ru-RU")} голосов`}>
+                <Star size={16} fill="currentColor" />
+                {rating(movie.rating)}
+              </span>
+            )}
+            {metadata.map((value) => <span key={value}>{value}</span>)}
+          </div>
         </FilmHeader>
-        <FilmRating id={movie.id} user={user} login={login} onUpdate={onUpdate} />
-        <div className="film-story">
-          <section>
-            <h3>О фильме</h3>
-            <p>{movie.overview || "Синопсис пока недоступен."}</p>
-            {parts(movie.tags).length > 0 && (
-              <div className="story-tags">
-                {parts(movie.tags).slice(0, 8).join(" · ")}
-              </div>
+        <FilmFrames key={movie.id} movie={movie} media={media.data} panorama />
+        <div className="film-panorama-reading">
+          <div className="film-story">
+            <section>
+              <h3>О фильме</h3>
+              <p>{movie.overview || "Синопсис пока недоступен."}</p>
+              {parts(movie.tags).length > 0 && (
+                <div className="story-tags">
+                  {parts(movie.tags).slice(0, 8).join(" · ")}
+                </div>
+              )}
+            </section>
+            {(movie.director || movie.cast) && (
+              <aside>
+                {movie.director && (
+                  <>
+                    <h4>Режиссёр</h4>
+                    {names(movie.director)}
+                  </>
+                )}
+                {movie.cast && (
+                  <>
+                    <h4>В ролях</h4>
+                    {names(movie.cast)}
+                  </>
+                )}
+              </aside>
             )}
-          </section>
-          <aside>
-            {movie.director && (
-              <>
-                <h4>Режиссура</h4>
-                {names(movie.director)}
-              </>
-            )}
-            {movie.cast && (
-              <>
-                <h4>В ролях</h4>
-                {names(movie.cast)}
-              </>
-            )}
-          </aside>
+          </div>
+          <FilmRating id={movie.id} user={user} login={login} onUpdate={onUpdate} compact />
         </div>
         {facets.length > 0 && (
           <section className="film-facets" aria-labelledby="film-facets-title">
@@ -786,8 +799,8 @@ function FilmDetail({
           </section>
         )}
         {current?.franchise && <FranchiseTimeline key={current.franchise.title} franchise={current.franchise} id={movie.id} open={open} />}
-        <FilmFrames key={movie.id} movie={movie} media={media.data} />
         <ReviewPanel
+          key={movie.id}
           movie={movie}
           user={user}
           onUpdate={onUpdate}
@@ -1808,6 +1821,8 @@ export default function App() {
           close={() => setFilm(null)}
           user={user}
           mark={(m, k) => void mutate(m, k)}
+          planned={plan.films.some((item) => item.id === film.id)}
+          plan={toggleTonight}
           compare={addCompare}
           open={showDetails}
           person={(q) => showSearch(q, clean)}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { artwork, type Movie } from "./client";
+import { Modal } from "./components";
 import { trailerStillUrl, type MovieMedia } from "./film-media";
 import galleryData from "../../data/film-gallery.json";
 import "./film-frames.css";
@@ -11,17 +12,22 @@ const galleries: Record<string, Gallery> = galleryData;
 const minWideEquivalent = 960;
 const minHeight = 400;
 
-function FrameThumb({ frame, active, choose }: { frame: Frame; active: boolean; choose: () => void }) {
+function FrameThumb({ frame, active, choose, opensGallery = false }: {
+  frame: Frame; active: boolean; choose: () => void; opensGallery?: boolean;
+}) {
   const [broken, setBroken] = useState(false);
   return (
-    <button type="button" aria-label={frame.caption} aria-pressed={active} onClick={choose}>
+    <button type="button" aria-label={frame.caption} aria-pressed={opensGallery ? undefined : active}
+      aria-haspopup={opensGallery ? "dialog" : undefined} onClick={choose}>
       {!broken && <img src={frame.thumb} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />}
-      {broken && <span>{frame.caption}</span>}
+      {(broken || opensGallery) && <span>{frame.caption}</span>}
     </button>
   );
 }
 
-export default function FilmFrames({ movie, media, compact = false }: { movie: Movie; media?: MovieMedia; compact?: boolean }) {
+export default function FilmFrames({ movie, media, compact = false, panorama = false }: {
+  movie: Movie; media?: MovieMedia; compact?: boolean; panorama?: boolean;
+}) {
   const fromTrailer = useMemo(() => {
     const image = trailerStillUrl(media);
     if (!image || !media?.still) return undefined;
@@ -35,6 +41,7 @@ export default function FilmFrames({ movie, media, compact = false }: { movie: M
   const gallery = galleries[movie.id] ?? fromTrailer;
   const section = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
   const [requested, setRequested] = useState<string>();
   const [displayed, setDisplayed] = useState<Frame>();
@@ -46,9 +53,10 @@ export default function FilmFrames({ movie, media, compact = false }: { movie: M
   const next = frames[(index + 1) % frames.length];
   const show = (offset: number) => setRequested(frames[(index + offset + frames.length) % frames.length]?.image);
   const readyPosition = frames.findIndex((frame) => frame.image === displayed?.image);
+  const showPreview = panorama ? galleryOpen : visible;
 
   useEffect(() => {
-    if (!section.current || !gallery) return;
+    if (panorama || !section.current || !gallery) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
         setVisible(true);
@@ -57,10 +65,10 @@ export default function FilmFrames({ movie, media, compact = false }: { movie: M
     });
     observer.observe(section.current);
     return () => observer.disconnect();
-  }, [gallery]);
+  }, [gallery, panorama]);
 
   useEffect(() => {
-    if (!visible || !selected) return;
+    if (!showPreview || !selected) return;
     let active = true;
     const image = new Image();
     const reject = () => {
@@ -84,33 +92,19 @@ export default function FilmFrames({ movie, media, compact = false }: { movie: M
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [selected, visible]);
+  }, [selected, showPreview]);
 
   useEffect(() => {
-    if (!displayed || displayed !== selected || !next || next === selected) return;
+    if (!showPreview || !displayed || displayed !== selected || !next || next === selected) return;
     const image = new Image();
     image.fetchPriority = "low";
     image.src = next.image;
-  }, [displayed, next, selected]);
+  }, [displayed, next, selected, showPreview]);
 
-  const main = displayed?.image || (!compact ? fallback : undefined);
+  const main = displayed?.image || (!compact && !panorama ? fallback : undefined);
   if (!main && !selected) return null;
-  return (
-    <section className={`film-frames${compact ? " film-frames-compact" : ""}`} aria-label={gallery ? "Кадры фильма" : "Изображение фильма"} ref={section}
-      onKeyDown={(event) => {
-        if (frames.length < 2 || !(event.target instanceof HTMLElement) ||
-          !event.target.closest(".frame-controls, .frame-thumbnails") ||
-          !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-        event.preventDefault();
-        show(event.key === "ArrowLeft" ? -1 : 1);
-      }}>
-      <header className="film-extra-heading">
-        <h3>{gallery ? "Кадры" : "Изображение фильма"}</h3>
-        {gallery && (
-          <a href={gallery.source} target="_blank" rel="noreferrer">{gallery.credit} <ArrowUpRight size={13} /></a>
-        )}
-      </header>
-      <figure className="frame-gallery">
+  const viewer = (
+    <figure className="frame-gallery">
         <div className="frame-view">
           {main && (
             <img
@@ -127,7 +121,7 @@ export default function FilmFrames({ movie, media, compact = false }: { movie: M
             />
           )}
           {!main && selected && <span className="frame-wait">Загружаем кадры…</span>}
-          {visible && frames.length > 1 && (
+          {showPreview && frames.length > 1 && (
             <div className="frame-controls" role="group" aria-label="Переключение кадров">
               <button type="button" className="icon-button" aria-label="Предыдущий кадр" onClick={() => show(-1)}><ChevronLeft size={18} /></button>
               <span>{Math.max(0, readyPosition) + 1} / {frames.length}</span>
@@ -136,11 +130,34 @@ export default function FilmFrames({ movie, media, compact = false }: { movie: M
           )}
         </div>
         <figcaption aria-live="polite">{displayed?.caption || (main ? "Изображение из каталога" : "")}</figcaption>
-      </figure>
-      {visible && frames.length > 1 && (
+    </figure>
+  );
+  return (
+    <section className={`film-frames${compact ? " film-frames-compact" : ""}${panorama ? " film-frames-panorama" : ""}`} aria-label={gallery ? "Кадры фильма" : "Изображение фильма"} ref={section}
+      onKeyDown={(event) => {
+        if (frames.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        if (!galleryOpen && (!(event.target instanceof HTMLElement) || !event.target.closest(".frame-controls, .frame-thumbnails"))) return;
+        event.preventDefault();
+        show(event.key === "ArrowLeft" ? -1 : 1);
+      }}>
+      <header className="film-extra-heading">
+        <h3>{gallery ? "Кадры" : "Изображение фильма"}</h3>
+        {gallery && (
+          <a href={gallery.source} target="_blank" rel="noreferrer">{gallery.credit} <ArrowUpRight size={13} /></a>
+        )}
+      </header>
+      {panorama ? galleryOpen && (
+        <Modal title={`Кадры · ${movie.title}`} close={() => setGalleryOpen(false)} wide>
+          <div className="modal-body film-frame-viewer">{viewer}</div>
+        </Modal>
+      ) : viewer}
+      {(panorama || (visible && frames.length > 1)) && (
         <div className="frame-thumbnails">
           {frames.map((frame) => (
-            <FrameThumb key={frame.image} frame={frame} active={frame === displayed} choose={() => setRequested(frame.image)} />
+            <FrameThumb key={frame.image} frame={frame} active={frame === displayed} opensGallery={panorama} choose={() => {
+              setRequested(frame.image);
+              if (panorama) setGalleryOpen(true);
+            }} />
           ))}
         </div>
       )}

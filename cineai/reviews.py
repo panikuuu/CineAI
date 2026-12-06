@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime
+import gzip
 import json
 from functools import lru_cache
 from cineai.paths import DATA
@@ -21,6 +22,12 @@ from cineai.recommender import get_index
 @lru_cache(maxsize=1)
 def public_reviews():
     with (DATA / "review-headlines.json").open(encoding="utf-8") as source:
+        return json.load(source)
+
+
+@lru_cache(maxsize=1)
+def russian_review_excerpts():
+    with gzip.open(DATA / "review-excerpts.json.gz", "rt", encoding="utf-8") as source:
         return json.load(source)
 
 
@@ -47,7 +54,9 @@ def film_reviews(service, id):
     source = public_reviews().get(str(id))
     return {"mine": mine, "local": local[:20],
             "external": source["reviews"] if source else [],
-            "source_url": f"https://www.imdb.com/title/{source['imdb']}/reviews/" if source else None}
+            "source_url": f"https://www.imdb.com/title/{source['imdb']}/reviews/" if source else None,
+            "russian_excerpts": russian_review_excerpts().get(str(id), []),
+            "tmdb_url": f"https://www.themoviedb.org/movie/{id}/reviews"}
 
 
 def save_review(service, id, body, score=UNSET, spoiler=False, *, criteria=UNSET):

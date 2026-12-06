@@ -19,21 +19,32 @@ function Quiz({ movies, questions, open }: {
   open: (movie: Movie) => void;
 }) {
   const [answers, setAnswers] = useState<(number | null)[]>([]);
+  const [prioritySide, setPrioritySide] = useState<0 | 1>();
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const index = answers.length;
   const question = questions[index];
-  const { winner, reasons } = quizDecision([movies[0].id, movies[1].id], questions, answers);
-  const film = movies.find((item) => item.id === winner);
+  const { winner, reasons, priorities } = quizDecision([movies[0].id, movies[1].id], questions, answers);
+  const film = prioritySide === undefined ? movies.find((item) => item.id === winner) : movies[prioritySide];
+  const winningReasons = prioritySide === undefined ? reasons : priorities ? [priorities[prioritySide]] : [];
   const answered = answers.some((answer) => answer != null);
 
   useEffect(() => {
-    if (moved.current) heading.current?.focus({ preventScroll: true });
-  }, [index]);
+    const title = heading.current;
+    if (!moved.current || !title) return;
+    title.closest(".compare-quiz-body")?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    title.focus({ preventScroll: true });
+  }, [index, prioritySide]);
 
   const update = (next: (number | null)[]) => {
     moved.current = true;
+    setPrioritySide(undefined);
     setAnswers(next);
+  };
+
+  const decide = (side: 0 | 1) => {
+    moved.current = true;
+    setPrioritySide(side);
   };
 
   return (
@@ -60,24 +71,38 @@ function Quiz({ movies, questions, open }: {
             <button type="button" className="subtle" onClick={() => update([...answers, null])}>Неважно</button>
           </div>
         </div>
-      ) : questions.length > 0 ? (
+      ) : (
         <div className="compare-quiz-body compare-quiz-result" key="result">
           <h3 ref={heading} tabIndex={-1}>
-            {film ? `На этот вечер — «${film.title}»` : !answered ? "Выбор открыт" : "Оба фильма подходят примерно одинаково"}
+            {film ? `На этот вечер — «${film.title}»` : priorities ? "Какой ответ для вас важнее?" : "Какой фильм включить сегодня?"}
           </h3>
           {film ? (
-            <ul aria-label="Что перевесило">
-              {reasons.map(({ id, label }) => <li key={id}>{label}</li>)}
+            winningReasons.length > 0 && <ul aria-label="Что перевесило">
+              {winningReasons.map(({ id, label }) => <li key={id}>{label}</li>)}
             </ul>
           ) : (
-            <p>{!answered ? "Ответьте на существенные для вас вопросы." : "По вашим ответам ни у одного фильма нет заметного преимущества."}</p>
+            <>
+              <p>{priorities ? "Ответы склоняют выбор в разные стороны. Укажите, что важнее для этого вечера."
+                : questions.length && !answered ? "Можно выбрать фильм сейчас или вернуться к вопросам."
+                : "Можно выбрать по описанию или посмотреть основания на шкалах ниже."}</p>
+              <div className="compare-quiz-options">
+                {([0, 1] as const).map((side) => (
+                  <button type="button" className="compare-quiz-priority" key={movies[side].id} onClick={() => decide(side)}>
+                    {priorities ? priorities[side].label : movies[side].title}
+                    {priorities && <small>{movies[side].title}</small>}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
           <div className="compare-quiz-actions">
-            <button type="button" className="subtle" onClick={() => update([])}><RotateCcw size={14} /> Пройти заново</button>
+            {questions.length > 0 && <button type="button" className="subtle" onClick={() => update(film ? [] : answers.slice(0, -1))}>
+              {film ? <RotateCcw size={14} /> : <ArrowLeft size={14} />} {film ? "Пройти заново" : "Вернуться к ответам"}
+            </button>}
             {film && <button type="button" className="button accent" onClick={() => open(film)}>О фильме <ArrowUpRight size={15} /></button>}
           </div>
         </div>
-      ) : <p className="compare-quiz-note">У этой пары пока мало подтверждённых различий. Можно сравнить фильмы по шкалам ниже.</p>}
+      )}
     </section>
   );
 }

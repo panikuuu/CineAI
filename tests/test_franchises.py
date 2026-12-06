@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from cineai.franchises import SERIES, SERIES_BY_FILM, distinct_films, recommendation_group, series_cards
+from cineai.franchises import SERIES, SERIES_BY_FILM, distinct_films, recommendation_group, series_cards, series_timeline
 
 
 class SeriesCardsTests(unittest.TestCase):
@@ -40,3 +40,17 @@ class SeriesCardsTests(unittest.TestCase):
         self.assertNotEqual(SERIES_BY_FILM.get(272), SERIES_BY_FILM.get(324849))
         self.assertEqual(list(distinct_films([324849, 155, 59859, 23483, 603])), [324849, 59859, 603])
         self.assertEqual(list(distinct_films([324849, 268, 603], excluded=[155])), [603])
+
+    def test_new_releases_share_recommendation_groups_and_keep_story_order(self):
+        self.assertEqual(
+            list(distinct_films([414906, 155, 634649, 569094, 438631, 693134, 37724, 370172,
+                                 954, 575264, 575265, 329, 507086, 1234821, 150540, 1022789])),
+            [414906, 634649, 438631, 37724, 954, 329, 150540],
+        )
+        films = {
+            id: SimpleNamespace(id=id, year=year)
+            for id, year in ((245891, 2014), (324552, 2017), (458156, 2019), (603692, 2023), (541671, 2025))
+        }
+        with patch("cineai.franchises.movie_lookup", return_value=films):
+            timeline = series_timeline(541671)
+        self.assertEqual(timeline["story_order"], [245891, 324552, 458156, 541671, 603692])

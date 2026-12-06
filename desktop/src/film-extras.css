@@ -63,6 +63,9 @@
   border: 1px solid var(--line);
   border-radius: 11px;
 }
+.review-external + .review-external {
+  margin-top: 8px;
+}
 .review-entry > div {
   display: flex;
   align-items: center;
@@ -92,11 +95,24 @@
   padding: 5px 0;
   font-size: 13px;
 }
+.review-external blockquote,
+.review-external details p {
+  margin: 0;
+  color: #d3cfcd;
+  overflow-wrap: anywhere;
+}
+.review-external summary {
+  cursor: pointer;
+}
+.review-external details p {
+  margin: .35rem 0 0;
+}
 .review-external b {
   color: var(--accent);
   white-space: nowrap;
 }
-.review-external a {
+.review-external a,
+.review-links a {
   color: var(--accent);
   font-size: 12px;
 }

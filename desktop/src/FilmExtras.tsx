@@ -195,13 +195,32 @@ export function ReviewPanel({
           })}
         </div>
       )}
+      {!!data?.russian_excerpts.length && (
+        <div className="review-external">
+          <h4>Из отзывов зрителей Кинопоиска</h4>
+          <ul>
+            {data.russian_excerpts.map((item) => (
+              <li key={item.id}>
+                <blockquote>{item.text}</blockquote>
+                {item.rating != null && <b>{item.rating.toLocaleString("ru-RU")} / 10</b>}
+              </li>
+            ))}
+          </ul>
+          <a href="https://huggingface.co/datasets/blinoff/kinopoisk" target="_blank" rel="noreferrer">
+            Источник выдержек
+          </a>
+        </div>
+      )}
       {!!data?.external.length && (
         <div className="review-external">
-          <h4>Заголовки отзывов IMDb</h4>
+          <h4>IMDb · перевод заголовков</h4>
           <ul>
             {data.external.map((item) => (
               <li key={item.title}>
-                <span>{item.title}</span>
+                <details>
+                  <summary>{item.title_ru}</summary>
+                  <p lang="en">{item.title}</p>
+                </details>
                 <b>{item.rating} / 10</b>
               </li>
             ))}
@@ -213,8 +232,11 @@ export function ReviewPanel({
           )}
         </div>
       )}
-      {data && !local.length && !data.external.length && (
-        <p className="muted">У этого фильма пока нет отзывов в CineAI.</p>
+      {data && !data.external.length && !data.russian_excerpts.length && (
+        <div className="review-links">
+          {!local.length && <p className="muted">Для этого фильма пока нет отзывов в CineAI.</p>}
+          <a href={data.tmdb_url} target="_blank" rel="noreferrer">Проверить отзывы на TMDB</a>
+        </div>
       )}
     </section>
   );

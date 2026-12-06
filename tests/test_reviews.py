@@ -4,10 +4,30 @@ from pathlib import Path
 
 from cineai.main import prepare
 from cineai.models import db
-from cineai.reviews import delete_review, film_reviews, related_reviewers, review_adjustments, save_review
+from cineai.reviews import (
+    delete_review, film_reviews, public_reviews, related_reviewers, review_adjustments,
+    russian_review_excerpts, save_review,
+)
 
 
 class ReviewTests(unittest.TestCase):
+    def test_bundled_review_sources_have_russian_text_and_valid_scores(self):
+        headlines = public_reviews()
+        self.assertEqual(sum(len(movie["reviews"]) for movie in headlines.values()), 108)
+        for movie in headlines.values():
+            for entry in movie["reviews"]:
+                self.assertRegex(entry["title_ru"], "[А-Яа-яЁё]")
+                self.assertNotEqual(entry["title"], entry["title_ru"])
+        excerpts = russian_review_excerpts()
+        self.assertGreaterEqual(len(excerpts), 200)
+        for entries in excerpts.values():
+            self.assertLessEqual(len(entries), 3)
+            self.assertEqual(len(entries), len({entry["id"] for entry in entries}))
+            for entry in entries:
+                self.assertRegex(entry["text"], "[А-Яа-яЁё]")
+                self.assertLessEqual(len(entry["text"]), 165)
+                self.assertTrue(entry["rating"] is None or 1 <= entry["rating"] <= 10)
+
     def test_reviews_are_local_and_author_match_requires_two_shared_ratings(self):
         with tempfile.TemporaryDirectory() as folder:
             app, service = prepare(Path(folder), lambda *_: None)
@@ -29,6 +49,9 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(expected["local"][0]["author"], "Первый")
                 self.assertEqual(len(expected["external"]), 3)
                 self.assertIn("tt0816692", expected["source_url"])
+                self.assertTrue(expected["tmdb_url"].endswith("/157336/reviews"))
+                self.assertEqual(expected["russian_excerpts"], [])
+                self.assertTrue(film_reviews(service, 603)["russian_excerpts"])
                 boosts = review_adjustments(service, service.user_ratings)
                 self.assertGreater(boosts[157336][0], 0.012)
                 self.assertIn("автору отзыва", boosts[157336][1])

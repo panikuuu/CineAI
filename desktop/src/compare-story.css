@@ -47,7 +47,10 @@
 .compare-quiz-step i[data-done="true"] { background: var(--accent); }
 .compare-quiz-step span { margin-left: 4px; }
 
-.compare-quiz-body { animation: decision-reveal 0.18s ease both; }
+.compare-quiz-body {
+  animation: decision-reveal 0.18s ease both;
+  scroll-margin-block: 18px;
+}
 
 .compare-quiz-body h3 {
   font-size: clamp(19px, 2.5vw, 28px);
@@ -79,7 +82,11 @@
 .compare-quiz-options button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .compare-quiz-actions { margin-top: 10px; }
 .compare-quiz-actions .subtle:disabled { visibility: hidden; }
-.compare-quiz-note { color: var(--dim); margin-top: 12px; }
+.compare-quiz-priority small {
+  display: block;
+  margin-top: 4px;
+  color: var(--dim);
+}
 
 .compare-quiz-result p {
   color: var(--dim);

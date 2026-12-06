@@ -16,6 +16,8 @@ from zipfile import ZipFile
 
 import requests
 
+from cineai.seed import BUNDLED_CATALOGS
+
 
 DATA = Path(__file__).resolve().parent
 YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
@@ -93,7 +95,7 @@ def valid_image_url(url):
 def join_candidates(trailer_zip, links_zip):
     movies = {}
     russian = set()
-    for filename in ("catalog.json.gz", "russian-catalog.json.gz"):
+    for filename in BUNDLED_CATALOGS:
         with gzip.open(DATA / filename, "rt", encoding="utf-8") as file:
             for movie in json.load(file):
                 key = movie["id"]

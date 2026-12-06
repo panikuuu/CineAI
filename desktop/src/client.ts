@@ -65,8 +65,10 @@ export type Recommendations = {
 export type FilmReviews = {
   mine: LocalReview | null;
   local: LocalReview[];
-  external: { title: string; rating: number }[];
+  external: { title: string; title_ru: string; rating: number }[];
   source_url: string | null;
+  russian_excerpts: { id: string; text: string; rating: number | null }[];
+  tmdb_url: string;
 };
 type LocalReview = {
   author: string;
