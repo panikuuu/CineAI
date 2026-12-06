@@ -33,6 +33,8 @@ FRESH_START_YEAR = 2024
 US_FILM_CERTIFICATIONS = {"G", "PG", "PG-13", "R", "NC-17"}
 # Family releases confirmed by the Russian Cinema Fund's January 2026 box-office report.
 RUSSIAN_FAMILY_RELEASES = {1228477, 1248723}
+# The theater listing for Prostokvashino supplies the duration missing from the snapshot.
+MISSING_VERIFIED_RUNTIMES = {1416281: 105}
 
 
 def known_movies():
@@ -47,7 +49,7 @@ def imdb_id(value):
     return value if value and IMDB_ID.fullmatch(value) else ""
 
 
-def movie_row(row, as_of, backdrop_url=""):
+def movie_row(row, as_of, backdrop_url="", *, verified=False):
     if row["status"] != "Released":
         return None
     try:
@@ -58,14 +60,16 @@ def movie_row(row, as_of, backdrop_url=""):
     except (ValueError, OverflowError):
         return None
     mid = int(row["id"])
+    if verified and not runtime:
+        runtime = MISSING_VERIFIED_RUNTIMES.get(mid, 0)
     domestic = row["original_language"] == "ru" and released.year >= FRESH_START_YEAR
     minimum_rating = 6.0 if domestic else MIN_RATING
-    if not minimum_rating <= rating <= 10 or runtime < 60 or released > as_of:
-        return None
     minimum_votes = RECENT_VOTES if released.year >= RECENT_START_YEAR else POPULAR_VOTES
     if domestic:
         minimum_votes = 5 if mid in RUSSIAN_FAMILY_RELEASES else 15
-    if votes < minimum_votes:
+    if verified:
+        minimum_rating, minimum_votes = 0.1, 1
+    if not minimum_rating <= rating <= 10 or votes < minimum_votes or runtime < 60 or released > as_of:
         return None
     poster = row["poster_path"]
     backdrop = row.get("backdrop_path") or ""
@@ -101,8 +105,14 @@ def snapshot_rows(snapshot, filename):
             yield from csv.DictReader(source)
 
 
+def verified_hits():
+    rankings = json.loads((DATA / "popular-top-hits.json").read_text(encoding="utf-8"))
+    return {mid: int(year) for ranking in rankings.values() for year, ids in ranking.items() for mid in ids}
+
+
 def select_movies(snapshot, fresh_snapshot, as_of):
     known = known_movies()
+    verified = verified_hits()
     seen_imdb = set()
     candidates = {}
     fresh_adult = {}
@@ -114,27 +124,34 @@ def select_movies(snapshot, fresh_snapshot, as_of):
                 seen_imdb.add(imdb)
             continue
         adult = row["adult"].casefold()
-        if row["original_language"] == "ru" or row["release_date"][:4] >= str(FRESH_START_YEAR):
+        release_year = row["release_date"][:4]
+        verified_release = mid in verified and release_year == str(verified[mid])
+        if mid in verified or row["original_language"] == "ru" or release_year >= str(FRESH_START_YEAR):
             fresh_adult[mid] = adult
         if adult != "false":
             continue
-        movie = movie_row(row, as_of)
+        movie = movie_row(row, as_of, verified=verified_release)
         if movie and (mid not in candidates or film_order(movie) < film_order(candidates[mid][0])):
             candidates[mid] = movie, imdb
 
     if fresh_snapshot:
         for row in snapshot_rows(fresh_snapshot, FRESH_TMDB_CSV):
-            if row["release_date"][:4] < str(FRESH_START_YEAR):
-                continue
             mid = int(row["id"])
+            release_year = row["release_date"][:4]
+            verified_release = mid in verified and release_year == str(verified[mid])
+            if not verified_release and release_year < str(FRESH_START_YEAR):
+                continue
             imdb = imdb_id(row["imdb_id"])
             if mid in known or not imdb:
                 continue
             adult = fresh_adult.get(mid)
-            certified = row["certification_us"] in US_FILM_CERTIFICATIONS or mid in RUSSIAN_FAMILY_RELEASES
+            certified = (
+                row["certification_us"] in US_FILM_CERTIFICATIONS or mid in RUSSIAN_FAMILY_RELEASES or verified_release
+            )
             if adult == "true" or (adult != "false" and not certified):
                 continue
-            movie = movie_row(row, as_of, f"https://images.metahub.space/background/medium/{imdb}/img")
+            movie = movie_row(row, as_of, f"https://images.metahub.space/background/medium/{imdb}/img",
+                              verified=verified_release)
             if movie:
                 movie["director"] = "|".join(split_values(row["director"]))
                 movie["cast"] = "|".join(split_values(row["cast"])[:7])
@@ -147,7 +164,7 @@ def select_movies(snapshot, fresh_snapshot, as_of):
         if imdb and imdb in seen_imdb:
             continue
         year = movie["year"]
-        fills_recent_quota = RECENT_VOTES <= movie["votes"] < POPULAR_VOTES
+        fills_recent_quota = verified.get(movie["id"]) != year and RECENT_VOTES <= movie["votes"] < POPULAR_VOTES
         if fills_recent_quota and recent_per_year[year] >= RECENT_PER_YEAR:
             continue
         if fills_recent_quota:

@@ -11,6 +11,7 @@ from cineai.main import application
 from cineai.models import Mark, Movie, Rating, User, db
 from cineai.routes import Service
 from cineai.seed import BUNDLED_CATALOGS, DATA, seed_catalog
+from data.import_popular import verified_hits
 
 
 class RussianCatalogTests(unittest.TestCase):
@@ -54,11 +55,14 @@ class RussianCatalogTests(unittest.TestCase):
                 self.assertEqual(service.search("Человек-паук: Нет пути домой")[0].id, 634649)
                 self.assertEqual(service.search("Project Hail Mary")[0].id, 687163)
                 self.assertEqual(service.search("Чебурашка 2")[0].id, 1228477)
+                self.assertEqual(service.search("Wonka")[0].id, 787699)
+                self.assertEqual(db.session.get(Movie, 1416281).runtime, 105)
                 for id, year in ((693134, 2024), (1233413, 2025), (687163, 2026)):
                     movie = db.session.get(Movie, id)
                     self.assertEqual(movie.year, year)
                     self.assertTrue(movie.poster_url and movie.backdrop_url)
                     self.assertGreater(movie.votes, 1000)
+                self.assertTrue(verified_hits().keys() <= catalog_ids)
                 markers = db.session.execute(text("SELECT COUNT(*) FROM cineai_catalog_seed")).scalar()
                 self.assertEqual(markers, len(BUNDLED_CATALOGS))
                 db.session.remove()
