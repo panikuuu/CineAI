@@ -1,6 +1,6 @@
 {
-  "name": "cineai-desktop",
-  "version": "1.15.0",
+  "name": "mise-desktop",
+  "version": "1.15.1",
   "private": true,
   "type": "module",
   "scripts": {

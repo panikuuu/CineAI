@@ -46,7 +46,7 @@ export function ConnectProfile({ username, expected, connect, close }: {
   return <Modal title="Подключить профиль зрителя" close={close}>
     <form className="modal-body form" onSubmit={login}>
       {username && <button className="button" type="button" disabled={busy} onClick={() => void submit({})}>Мой профиль · {username}</button>}
-      <label>Имя профиля CineAI<input name="username" defaultValue={expected} autoComplete="username" maxLength={60} required /></label>
+      <label>Имя профиля Mise<input name="username" defaultValue={expected} autoComplete="username" maxLength={60} required /></label>
       <label>Пароль<input name="password" type="password" autoComplete="current-password" required /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="button accent" disabled={busy}>{busy ? "Подключаем…" : "Подключить"}</button>

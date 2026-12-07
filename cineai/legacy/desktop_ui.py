@@ -48,7 +48,7 @@ def entry(parent, variable=None, password=False, width=30):
 class Desktop:
     def __init__(self, root, service):
         self.root, self.service = root, service
-        root.title("CineAI")
+        root.title("Mise")
         icon = ASSETS.parent / "assets" / "cineai.ico"
         if icon.is_file() and root.tk.call("tk", "windowingsystem") == "win32":
             root.iconbitmap(default=str(icon))
@@ -155,7 +155,7 @@ class Desktop:
                 offset = self.positions.get((self.view_user,self.view), 0)
                 self.canvas.yview_moveto(offset)
         except ValueError as exc:
-            messagebox.showerror("CineAI", str(exc), parent=self.root)
+            messagebox.showerror("Mise", str(exc), parent=self.root)
 
     def back(self):
         action, args = self.trail.pop() if self.trail else (self.home, ())
@@ -331,7 +331,7 @@ class Desktop:
         try:
             callback(movie_id, *args)
         except ValueError as exc:
-            messagebox.showerror("CineAI", str(exc), parent=self.root)
+            messagebox.showerror("Mise", str(exc), parent=self.root)
             return
         self.update_movie_controls()
 
@@ -392,7 +392,7 @@ class Desktop:
         self.shelf("Похожие фильмы", [(m, "") for m in data["similar_movies"]])
 
     def auth(self, register=False):
-        self.heading("Создать аккаунт" if register else "Вход в CineAI",
+        self.heading("Создать аккаунт" if register else "Вход в Mise",
                      "Сохраняйте фильмы и получайте рекомендации по своим оценкам.")
         form = frame(self.body)
         form.pack(anchor="w", pady=10)
@@ -441,7 +441,7 @@ class Desktop:
             try:
                 self.service.onboard([] if skip else list(picks))
             except ValueError as exc:
-                messagebox.showerror("CineAI", str(exc), parent=self.root)
+                messagebox.showerror("Mise", str(exc), parent=self.root)
                 return
             self.finish_auth()
         button(controls, "Пропустить", lambda: complete(True)).pack(side="right")

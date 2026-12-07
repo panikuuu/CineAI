@@ -106,7 +106,7 @@ class Sidebar(tk.Frame):
         top.pack(fill="x", padx=9, pady=(16, 19))
         if self.expanded:
             tk.Label(top, image=brand_image(self.master), bg=PANEL).pack(side="left")
-            tk.Label(top, text="CineAI", fg=TEXT, bg=PANEL, font=("Segoe UI",15,"bold")).pack(side="left", padx=4)
+            tk.Label(top, text="Mise", fg=TEXT, bg=PANEL, font=("Segoe UI",15,"bold")).pack(side="left", padx=4)
         collapse = icon(top,"toggle",PANEL,MUTED)
         collapse.configure(takefocus=True, cursor="hand2", highlightcolor=TEXT, highlightthickness=1, highlightbackground=PANEL)
         collapse.pack(side="right", padx=4)

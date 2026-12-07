@@ -55,7 +55,7 @@ class Extras:
         self._close()
         root = self.desktop.root
         win = self.window = tk.Toplevel(root, bg=BG)
-        win.title(title + " · CineAI")
+        win.title(title + " · Mise")
         win.transient(root)
         width = min(width, win.winfo_screenwidth() - 38)
         height = min(height, win.winfo_screenheight() - 88)

@@ -1,6 +1,7 @@
 {
-  "productName": "CineAI",
-  "version": "1.15.0",
+  "productName": "Mise",
+  "mainBinaryName": "Mise",
+  "version": "1.15.1",
   "identifier": "app.cineai.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -10,7 +11,7 @@
   },
   "app": {
     "windows": [{
-      "label": "main", "title": "CineAI", "width": 1220, "height": 820,
+      "label": "main", "title": "Mise", "width": 1220, "height": 820,
       "minWidth": 680, "minHeight": 480, "center": true, "resizable": true,
       "backgroundColor": "#111315", "theme": "Dark"
     }],

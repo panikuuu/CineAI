@@ -14,7 +14,7 @@ try {
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)
     try {
         $level = [IO.Compression.CompressionLevel]::Fastest
-        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $exe.FullName, 'CineAI.exe', $level)
+        [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $exe.FullName, 'Mise.exe', $level)
         foreach ($file in Get-ChildItem -LiteralPath $worker -File -Recurse) {
             $relative = $file.FullName.Substring($worker.FullName.Length+1).Replace('\','/')
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, "CineAI-worker/$relative", $level)

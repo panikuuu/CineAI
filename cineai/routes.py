@@ -38,6 +38,10 @@ RUSSIAN_SECTION = "Русскоязычное кино"
 DAILY_MIN_RATING = 7.
 DAILY_MIN_VOTES = 1_000
 DAILY_ROTATION_SIZE = 120
+EVENING_RECENT_YEARS = 5
+EVENING_MIN_RATING = 7.
+EVENING_MIN_VOTES = 1_000
+EVENING_WIDE_GENRES = {"Комедия", "Семейный", "Приключения", "Мелодрама", "Музыка"}
 
 
 @lru_cache(maxsize=1)
@@ -392,11 +396,29 @@ class Service:
             if movie.runtime and 0 < movie.runtime <= minutes
             and (styles is None or styles.intersection((movie.genres or "").split("|")))
         }
-        available = self.unseen_series(allowed)
-        personal = self._rank_for_user(3, available)
-        if personal:
-            return personal
-        return [(movie, "Высоко оценили зрители.") for movie in recommender.top(limit=3, allowed=available)]
+        return self.evening_results(allowed, broad=not mood)
+
+    def evening_results(self, allowed, *, broad=False):
+        """Lead with a recent hit that passes the active filters when one is available."""
+        allowed = self.unseen_series(allowed)
+        year = date.today().year
+        recent_hits = set()
+        for movie in self._catalogue():
+            if (movie.id not in allowed or not movie.year or not year - EVENING_RECENT_YEARS < movie.year <= year
+                    or (movie.rating or 0) < EVENING_MIN_RATING or (movie.votes or 0) < EVENING_MIN_VOTES):
+                continue
+            genres = set(recommender.parts(movie.genres))
+            if not broad or (genres & EVENING_WIDE_GENRES and "Ужасы" not in genres):
+                recent_hits.add(movie.id)
+        popular = [(movie, "Популярный фильм последних пяти лет, подходит под ваш запрос.")
+                   for movie in recommender.top(1, recent_hits)] if recent_hits else []
+        shortlist = recent_hits if len(list(distinct_films(recent_hits))) >= 3 else allowed
+        ranked = self._rank_for_user(3, shortlist)
+        if not ranked:
+            ranked = [(movie, "Оценка зрителей с учётом числа голосов.")
+                      for movie in recommender.top(12, shortlist)]
+        return [(card["movie"], card["reason"])
+                for card in series_cards(popular + ranked, limit=3, allowed=allowed)]
 
     @property
     def seen_ids(self):

@@ -7,7 +7,7 @@ import "./letterboxd-import.css";
 const maxFileBytes = 16 * 1024 * 1024;
 
 const skippedLabels = [
-  ["existing", "Уже оценены в CineAI"],
+  ["existing", "Уже оценены в Mise"],
   ["missing", "Отсутствуют в каталоге"],
   ["ambiguous", "Есть несколько совпадений"],
   ["duplicates", "Повторы с одинаковой оценкой"],

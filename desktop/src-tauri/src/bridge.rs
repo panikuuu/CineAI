@@ -33,11 +33,11 @@ impl Bridge {
         self.0.try_send(Request { method, params, deadline, reply })
             .map_err(|err| match err {
                 mpsc::error::TrySendError::Full(_) => "Сервис занят. Повторите запрос.",
-                mpsc::error::TrySendError::Closed(_) => "Сервис CineAI остановлен.",
+                mpsc::error::TrySendError::Closed(_) => "Сервис Mise остановлен.",
             }.to_string())?;
         timeout_at(deadline, receiver).await
-            .map_err(|_| "Превышено время ожидания ответа CineAI.".to_string())?
-            .map_err(|_| "Соединение с сервисом CineAI закрыто.".to_string())?
+            .map_err(|_| "Превышено время ожидания ответа Mise.".to_string())?
+            .map_err(|_| "Соединение с сервисом Mise закрыто.".to_string())?
     }
 }
 
@@ -78,7 +78,7 @@ impl Worker {
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
             .kill_on_drop(true)
-            .spawn().map_err(|e| format!("Не удалось запустить сервис CineAI: {e}"))?;
+            .spawn().map_err(|e| format!("Не удалось запустить сервис Mise: {e}"))?;
         let input = child.stdin.take().ok_or("Не удалось открыть входной канал.")?;
         let output = BufReader::new(child.stdout.take().ok_or("Не удалось открыть выходной канал.")?).lines();
         let mut worker = Self { _child: child, input, output };
@@ -94,8 +94,8 @@ impl Worker {
 
     async fn read(&mut self) -> Result<Value, String> {
         let line = self.output.next_line().await
-            .map_err(|e| format!("Ошибка чтения ответа CineAI: {e}"))?
-            .ok_or("Сервис CineAI завершил работу.")?;
+            .map_err(|e| format!("Ошибка чтения ответа Mise: {e}"))?
+            .ok_or("Сервис Mise завершил работу.")?;
         serde_json::from_str(&line).map_err(|_| "Сервис вернул некорректный JSON.".into())
     }
 
@@ -112,7 +112,7 @@ impl Worker {
                 continue;
             }
             if response.get("id").and_then(Value::as_u64) != Some(id) {
-                return Err("Ответ CineAI относится к другому запросу.".into());
+                return Err("Ответ Mise относится к другому запросу.".into());
             }
             if let Some(error) = response.get("error").and_then(Value::as_str) {
                 return Ok(Err(error.to_owned()));
@@ -145,7 +145,7 @@ async fn serve(resources: PathBuf, mut queue: mpsc::Receiver<Request>) {
                 worker.take();
                 Err(match outcome {
                     Ok(Err(error)) => error,
-                    _ => "Превышено время ожидания ответа CineAI.".into(),
+                    _ => "Превышено время ожидания ответа Mise.".into(),
                 })
             }
         };

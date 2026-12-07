@@ -18,5 +18,5 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![rpc])
         .run(tauri::generate_context!())
-        .expect("Unable to start CineAI");
+        .expect("Unable to start Mise");
 }

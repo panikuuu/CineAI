@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="name">
+  <title id="name">Mise</title>
+  <rect x="3" y="3" width="122" height="122" rx="28" fill="#141820" stroke="#39424e" stroke-width="2"/>
+  <path d="M25 51V30a5 5 0 0 1 5-5h21M103 77v21a5 5 0 0 1-5 5H77"
+        fill="none" stroke="#ab9076" stroke-width="4" stroke-linecap="round"/>
+  <path d="M39 86V43l25 24 25-24v43" fill="none" stroke="#f0d0ac" stroke-width="9"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

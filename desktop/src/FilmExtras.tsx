@@ -234,7 +234,7 @@ export function ReviewPanel({
       )}
       {data && !data.external.length && !data.russian_excerpts.length && (
         <div className="review-links">
-          {!local.length && <p className="muted">Для этого фильма пока нет отзывов в CineAI.</p>}
+          {!local.length && <p className="muted">Для этого фильма пока нет отзывов в Mise.</p>}
           <a href={data.tmdb_url} target="_blank" rel="noreferrer">Проверить отзывы на TMDB</a>
         </div>
       )}

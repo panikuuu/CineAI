@@ -10,7 +10,7 @@ const sources: Record<FilmMetric["evidence"][number]["source"], string> = {
   plot_tag: "сюжетная метка MPST",
   overview: "синопсис",
   public_review: "отзывы из открытого набора",
-  local_review: "отзывы в CineAI",
+  local_review: "отзывы в Mise",
 };
 
 function Quiz({ movies, questions, open }: {

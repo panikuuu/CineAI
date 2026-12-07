@@ -22,7 +22,7 @@ def launch(prepare, desktop_factory):
     """Run prepare(progress) on a worker and construct desktop_factory(root, result) on Tk."""
     root = tk.Tk()
     root.withdraw()
-    root.title("CineAI")
+    root.title("Mise")
     root.configure(bg="#171819")
     cover = tk.Toplevel(root)
     cover.withdraw()
@@ -35,7 +35,7 @@ def launch(prepare, desktop_factory):
     splash = tk.Frame(cover, bg="#171819", highlightthickness=1, highlightbackground="#444545")
     splash.pack(fill="both", expand=True)
     tk.Label(splash, image=brand_image(root, 6), bg="#171819").pack(pady=(32, 6))
-    tk.Label(splash, text="CineAI", bg="#171819", fg="#f4f4f1",
+    tk.Label(splash, text="Mise", bg="#171819", fg="#f4f4f1",
              font=("Segoe UI", 24, "bold")).pack()
     status = tk.Label(splash, text="Открываем каталог", bg="#171819", fg="#b0b1b0",
                       font=("Segoe UI", 10))

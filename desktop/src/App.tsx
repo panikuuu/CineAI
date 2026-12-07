@@ -848,7 +848,7 @@ function Account({
     }
   }
   return (
-    <Modal title={signup ? "Создать аккаунт" : "Вход в CineAI"} close={close}>
+    <Modal title={signup ? "Создать аккаунт" : "Вход в Mise"} close={close}>
       <form className="modal-body form" onSubmit={submit}>
         <label>
           Имя пользователя
@@ -1379,7 +1379,7 @@ export default function App() {
   if (!user || !home)
     return (
       <div className="launch">
-        <img alt="CineAI" src={logo} />
+        <img alt="Mise" src={logo} />
         {boot.error ? (
           <LoadIssue error={boot.error} retry={boot.retry} />
         ) : (
@@ -1417,10 +1417,10 @@ export default function App() {
           <button
             className="brand"
             onClick={() => go("home")}
-            aria-label="CineAI, главная"
+            aria-label="Mise, главная"
           >
             <img src={logo} alt="" />
-            <strong>CineAI</strong>
+            <strong>Mise</strong>
           </button>
           <button
             className="icon-button rail-toggle"
@@ -1431,7 +1431,7 @@ export default function App() {
             <PanelLeftClose size={16} />
           </button>
         </div>
-        <nav aria-label="Разделы CineAI">
+        <nav aria-label="Разделы Mise">
           {navItems.map(({ key, icon: Icon }, i) => (
             <div key={key}>
               {i === 3 && <div className="nav-divider" />}

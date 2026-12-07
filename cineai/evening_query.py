@@ -88,11 +88,7 @@ def choose(service, query, russian_ids):
                 allowed = set(shortlist)
             elif limit is None:
                 return [], "Уточните жанр, тему или сколько времени есть на фильм."
-    from cineai.franchises import series_cards
-    result = service._rank_for_user(12, allowed)
-    if not result:
-        result = [(movie, "Оценка зрителей с учётом числа голосов.") for movie in recommender.top(12, allowed)]
-    result = [(card["movie"], card["reason"]) for card in series_cards(result, limit=3, allowed=allowed)]
+    result = service.evening_results(allowed, broad=not (included or excluded or russian or gentle))
     details = sorted(included) + ([f"до {limit} мин"] if limit else [])
     details += sorted(f"без жанра «{genre}»" for genre in excluded)
     if gentle:

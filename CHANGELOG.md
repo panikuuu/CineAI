@@ -1,5 +1,18 @@
 # История выпусков
 
+## [1.15.1] — 2026-12-07
+
+### Mise
+
+- Новое имя и логотип с буквой M между уголками кинокадра. Название обновлено в интерфейсе, окне, ярлыках, установщике и документации.
+- Каталог из 7 423 фильмов, оценки, списки и локальная сессия сохраняются при переходе с CineAI на Mise. Путь к существующей базе и идентификатор приложения сохранены.
+
+### Подбор на вечер
+
+- Первым показывается подходящий популярный фильм последних пяти календарных лет, если в каталоге есть кандидат с рейтингом от 7 и минимум 1 000 голосов.
+- Когда таких фильмов хватает, основной вариант и два запасных берутся из этого пула. Запасные варианты учитывают вкус зрителя. Настроение, длительность, запрос и история просмотра продолжают ограничивать подбор.
+
+
 ## [1.15.0] — 2026-12-06
 
 ### Панорамная карточка фильма
@@ -169,25 +182,26 @@
 - В карточках уточнены сведения о фильме, тематические теги и переходы к фильмографии.
 - Персональная подборка учитывает уверенность оценок похожих зрителей и разнообразит близкие по релевантности результаты.
 
-[1.1.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.1.0
+[1.1.0]: https://github.com/panikuuu/Mise/releases/tag/v1.1.0
 
-[1.2.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.2.0
+[1.2.0]: https://github.com/panikuuu/Mise/releases/tag/v1.2.0
 
-[1.3.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.3.0
+[1.3.0]: https://github.com/panikuuu/Mise/releases/tag/v1.3.0
 
-[1.4.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.4.0
+[1.4.0]: https://github.com/panikuuu/Mise/releases/tag/v1.4.0
 
-[1.15.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.15.0
-[1.14.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.14.0
-[1.13.1]: https://github.com/panikuuu/CineAI/releases/tag/v1.13.1
-[1.13.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.13.0
-[1.12.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.12.0
-[1.11.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.11.0
-[1.10.1]: https://github.com/panikuuu/CineAI/releases/tag/v1.10.1
-[1.10.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.10.0
-[1.9.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.9.0
-[1.8.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.8.0
-[1.7.1]: https://github.com/panikuuu/CineAI/releases/tag/v1.7.1
-[1.7.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.7.0
-[1.6.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.6.0
-[1.5.0]: https://github.com/panikuuu/CineAI/releases/tag/v1.5.0
+[1.15.1]: https://github.com/panikuuu/Mise/releases/tag/v1.15.1
+[1.15.0]: https://github.com/panikuuu/Mise/releases/tag/v1.15.0
+[1.14.0]: https://github.com/panikuuu/Mise/releases/tag/v1.14.0
+[1.13.1]: https://github.com/panikuuu/Mise/releases/tag/v1.13.1
+[1.13.0]: https://github.com/panikuuu/Mise/releases/tag/v1.13.0
+[1.12.0]: https://github.com/panikuuu/Mise/releases/tag/v1.12.0
+[1.11.0]: https://github.com/panikuuu/Mise/releases/tag/v1.11.0
+[1.10.1]: https://github.com/panikuuu/Mise/releases/tag/v1.10.1
+[1.10.0]: https://github.com/panikuuu/Mise/releases/tag/v1.10.0
+[1.9.0]: https://github.com/panikuuu/Mise/releases/tag/v1.9.0
+[1.8.0]: https://github.com/panikuuu/Mise/releases/tag/v1.8.0
+[1.7.1]: https://github.com/panikuuu/Mise/releases/tag/v1.7.1
+[1.7.0]: https://github.com/panikuuu/Mise/releases/tag/v1.7.0
+[1.6.0]: https://github.com/panikuuu/Mise/releases/tag/v1.6.0
+[1.5.0]: https://github.com/panikuuu/Mise/releases/tag/v1.5.0

@@ -1,11 +1,13 @@
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
 
 from cineai.main import application
+from cineai.evening_query import choose
 from cineai.models import Movie, db
 from cineai.recommender import CatalogIndex
 from cineai.routes import Service
@@ -53,6 +55,39 @@ class AdaptiveTasteTests(unittest.TestCase):
 
 
 class TastePersistenceTests(unittest.TestCase):
+    def test_evening_prefers_recent_hits_and_respects_the_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            storage = Path(directory)
+            with application(storage).app_context():
+                db.create_all()
+                year = date.today().year
+                recent = {910001, 910002, 910003}
+                films = [(key, "Комедия", year-1, 95, 8.) for key in recent]
+                films += [
+                    (910004, "Комедия", year-10, 95, 9.),
+                    (910005, "Ужасы", year-1, 95, 9.5),
+                    (910006, "Комедия", year-1, 130, 9.5),
+                ]
+                for key, genre, released, runtime, rating in films:
+                    movie = Movie(**vars(film(key, genre, "вечер")))
+                    movie.year, movie.runtime, movie.rating = released, runtime, rating
+                    db.session.add(movie)
+                db.session.commit()
+                service = Service(storage)
+                suggestions = service.tonight(minutes=100)
+                self.assertEqual({movie.id for movie, _ in suggestions}, recent)
+                common = suggestions[0][0].id
+                self.assertIn("Популярный", suggestions[0][1])
+                service.register("Зритель", "пароль-для-теста")
+                service.rate(910004, 10)
+                self.assertEqual(service.tonight(minutes=100)[0][0].id, common)
+                requested, _ = choose(service, "Комедия на 100 минут", set())
+                self.assertEqual({movie.id for movie, _ in requested}, recent)
+                service.feedback(common, "seen")
+                self.assertNotIn(common, {movie.id for movie, _ in service.tonight(minutes=100)})
+                db.session.remove()
+                db.engine.dispose()
+
     def test_feed_rotates_visible_candidates_without_repeating_known_franchises(self):
         with tempfile.TemporaryDirectory() as directory:
             storage = Path(directory)
