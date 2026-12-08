@@ -2,7 +2,14 @@
 import argparse
 import hashlib
 import json
+import shutil
+import ssl
 import sys
+import tempfile
+import time
+from urllib.request import urlopen
+
+import certifi
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -18,11 +25,41 @@ def sha256(path):
             digest.update(chunk)
     return digest.hexdigest()
 
+ARCHIVE_URL = "https://files.grouplens.org/datasets/movielens/ml-32m.zip"
+
+
+def fetch_archive(destination):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    context = ssl.create_default_context(cafile=certifi.where())
+    for attempt in range(3):
+        temporary = None
+        try:
+            print(f"Downloading official MovieLens 32M archive (attempt {attempt + 1})", flush=True)
+            with tempfile.NamedTemporaryFile(dir=destination.parent, suffix=".partial", delete=False) as out:
+                temporary = Path(out.name)
+                with urlopen(ARCHIVE_URL, context=context, timeout=90) as response:
+                    shutil.copyfileobj(response, out, length=1024 * 1024)
+            if sha256(temporary) != ARCHIVE_SHA256:
+                raise ValueError("Downloaded MovieLens archive checksum mismatch")
+            temporary.replace(destination)
+            return
+        except (OSError, ValueError):
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--download", action="store_true", help="Download the pinned archive if it is missing")
     args = parser.parse_args()
+    if args.download and not args.archive.is_file():
+        fetch_archive(args.archive)
     if sha256(args.archive) != ARCHIVE_SHA256:
         raise SystemExit("MovieLens archive checksum mismatch")
     args.output.mkdir(parents=True, exist_ok=True)
