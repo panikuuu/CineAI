@@ -129,11 +129,26 @@ def serve(service, incoming, outgoing):
 
 
 def main():
+    from pathlib import Path
+
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--update-catalog", type=int, metavar="PAGES")
+    commands = parser.add_mutually_exclusive_group()
+    commands.add_argument("--update-catalog", type=int, metavar="PAGES")
+    commands.add_argument("--import-movielens", type=Path, metavar="ML_32M_ZIP")
+    commands.add_argument("--movielens-status", action="store_true")
     args = parser.parse_args()
     storage = storage_path()
     logging.basicConfig(filename=storage / "cineai.log", level=logging.WARNING, encoding="utf-8")
+    if args.import_movielens is not None:
+        from cineai.movielens_pack import build_pack
+        from cineai.models import Movie, db
+        from cineai.paths import MOVIELENS_PACK_NAME
+
+        app, _ = prepare(storage, lambda *_: None, warm_index=False)
+        with app.app_context():
+            movie_ids = {row.id for row in db.session.query(Movie.id)}
+        write_message(sys.stdout.buffer, build_pack(args.import_movielens, storage / MOVIELENS_PACK_NAME, movie_ids))
+        return
     app, service = prepare(storage, lambda *_: None)
     with app.app_context():
         from cineai.models import db
@@ -144,6 +159,22 @@ def main():
         if args.update_catalog is not None:
             from cineai.seed import refresh_tmdb
             refresh_tmdb(args.update_catalog)
+            return
+        if args.movielens_status:
+            from cineai.recommender import audience
+            import hashlib
+            from cineai.recommender import get_index
+
+            info = audience()
+            index = get_index()
+            if index is not None and index.audience_pack is not None:
+                digest = hashlib.sha256()
+                with index.audience_pack.open("rb") as pack:
+                    for block in iter(lambda: pack.read(1024 * 1024), b""):
+                        digest.update(block)
+                info.update(pack_sha256=digest.hexdigest(),
+                            precomputed_svd_dimensions=index.audience_svd_dimensions)
+            write_message(sys.stdout.buffer, info)
             return
         serve(service, sys.stdin.buffer, sys.stdout.buffer)
 

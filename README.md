@@ -74,6 +74,17 @@
 
 Источники метаданных, изображений и оценок описаны в [data/SOURCES.md](data/SOURCES.md). Для данных MovieLens действуют [условия GroupLens](data/MovieLens-README.txt).
 
+### Расширенная база похожих зрителей
+
+Начиная с 1.16.0 установщик Mise включает MovieLens 32M с предварительно рассчитанными факторами SVD. Подбор рекомендаций работает офлайн сразу после установки. MovieLens предоставлен GroupLens Research, University of Minnesota; условия использования и ссылка на публикацию в файле MovieLens-32M-README.txt рядом с приложением. Ручной импорт ниже необязателен.
+
+Закройте приложение. Из каталога установки запустите в PowerShell:
+
+    .\CineAI-worker\CineAI-worker.exe --import-movielens "$env:USERPROFILE\Downloads\ml-32m.zip"
+    .\CineAI-worker\CineAI-worker.exe --movielens-status
+
+В режиме разработки вместо пути к EXE используйте `python -m cineai.rpc`. Дополнительный импорт создаёт `movielens-32m.npz` рядом с `movies.db`. Если локальной копии нет, установленная программа выбирает матрицу рядом с приложением. При запуске из исходников без импортированной матрицы используется MovieLens latest-small. Для данных действуют [условия MovieLens 32M](https://files.grouplens.org/datasets/movielens/ml-32m-README.html).
+
 ## Разработка
 
 Для движка нужен Python 3.9 x64, для настольного интерфейса — Node.js, Rust MSVC, Windows SDK и WebView2. Установку инструментов описывает [руководство Tauri](https://v2.tauri.app/start/prerequisites/#windows).

@@ -1735,7 +1735,9 @@ export default function App() {
                     <div className="page-heading">
                       <div>
                         <h1>{user.username}</h1>
-                        <p>Мой профиль</p>
+                        <p>{profile.data.recommendation_audience?.viewers
+                          ? `База рекомендаций · ${profile.data.recommendation_audience.source} · ${profile.data.recommendation_audience.viewers.toLocaleString("ru-RU")} профилей`
+                          : "Мой профиль"}</p>
                       </div>
                       <div className="actions">
                         <button type="button" className="button" onClick={() => setImportRatings(true)}>

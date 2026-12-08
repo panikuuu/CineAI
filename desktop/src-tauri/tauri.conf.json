@@ -1,7 +1,7 @@
 {
   "productName": "Mise",
   "mainBinaryName": "Mise",
-  "version": "1.15.1",
+  "version": "1.16.0",
   "identifier": "app.cineai.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",

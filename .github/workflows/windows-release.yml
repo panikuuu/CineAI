@@ -20,7 +20,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,7 +68,16 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
           $env:CINEAI_RPC_BIN = Join-Path $testInstall 'CineAI-worker/CineAI-worker.exe'
           if (!(Test-Path -LiteralPath $env:CINEAI_RPC_BIN)) { throw "Missing packaged worker" }
-          python -m unittest discover -s tests -p test_rpc.py -v
+          $rule = "Mise installed worker offline test"
+          New-NetFirewallRule -DisplayName $rule -Direction Outbound -Program $env:CINEAI_RPC_BIN -Action Block | Out-Null
+          try {
+            python packaging/windows/verify_release_model.py $env:CINEAI_RPC_BIN build/release-model/manifest.json
+            if ($LASTEXITCODE -ne 0) { throw "Installed recommendation model verification failed" }
+            python -m unittest discover -s tests -p test_rpc.py -v
+            if ($LASTEXITCODE -ne 0) { throw "Installed worker smoke test failed" }
+          } finally {
+            Remove-NetFirewallRule -DisplayName $rule
+          }
 
       - name: Publish release
         shell: pwsh

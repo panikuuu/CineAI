@@ -88,6 +88,7 @@ export type Profile = {
   favorites: Movie[];
   seen: Movie[];
   history: [Movie, number][];
+  recommendation_audience?: { source: string; viewers: number; ratings: number };
   stats: { count: number; average: number; personal_average: number; genres: string[] };
 };
 

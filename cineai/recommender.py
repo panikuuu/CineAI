@@ -63,13 +63,13 @@ def make_matrix(frame, positions, scale):
             frame = frame.sort_values("timestamp", kind="stable")
         frame = frame.drop_duplicates(["userId", "tmdbId"], keep="last")
     users, names = pd.factorize(frame.userId)
-    values = frame.rating.to_numpy(dtype=float) * scale
+    values = frame.rating.to_numpy(dtype=np.float32) * scale
     return csr_matrix((values, (users, frame.tmdbId.map(positions))),
                       shape=(len(names), len(positions)))
 
 
 class CatalogIndex:
-    def __init__(self, movies, training, prior_scores=None):
+    def __init__(self, movies, training, prior_scores=None, *, training_matrix=None, latent_vectors=None):
         self.movies = list(movies)
         self.positions = {movie.id: idx for idx, movie in enumerate(self.movies)}
         self.ids = np.array(list(self.positions), dtype=int)
@@ -79,13 +79,17 @@ class CatalogIndex:
         self.bayes = (np.asarray(prior_scores) if prior_scores is not None else
                       bayesian([movie.rating or 0 for movie in self.movies],
                                [movie.votes or 0 for movie in self.movies]))
-        self.training = make_matrix(training, self.positions, 2.)
+        self.training = (make_matrix(training, self.positions, 2.) if training_matrix is None else
+                         training_matrix.tocsr().astype(np.float32, copy=False))
         self.approvals = self.training.copy()
         self.approvals.data = (self.approvals.data >= 8.).astype(np.float32)
         self.approvals.eliminate_zeros()
         self.approval_totals = np.asarray(self.approvals.sum(axis=0)).ravel()
         self.approval_prior = np.sqrt((self.approval_totals + .5) / (self.approvals.shape[0] + 1.))
-        self._latent = None
+        # Select anchors by column and retrieve winning viewers by row.
+        self.training_columns = self.training.tocsc()
+        self._latent = (LatentTaste(self.approvals, self.approval_totals, vectors=latent_vectors)
+                        if latent_vectors is not None else None)
         self._cinematic_facets = {}
 
     def content_scores(self, ratings, picks, less=(), interests=None, recent=()):
@@ -114,16 +118,17 @@ class CatalogIndex:
         return .5 + .5 * np.tanh(3 * raw), (anchors, taste)
 
     def collaborative_scores(self, ratings, live, excluded_row=None):
-        columns = [self.positions[key] for key in ratings if key in self.positions]
-        if not columns:
+        columns = sorted(self.positions[key] for key in ratings if key in self.positions)
+        if len(columns) < 2:
             return None, None
-        taste = np.array([ratings[self.ids[col]] - 5.5 for col in columns])
-        matrix = self.training if live is None else vstack([self.training, live], format="csr")
-        overlap = matrix[:, columns].copy()
+        taste = np.array([ratings[self.ids[col]] - 5.5 for col in columns], dtype=float)
+        overlap = self.training_columns[:, columns].tocsr()
+        if live is not None:
+            overlap = vstack([overlap, live[:, columns]], format="csr")
         overlap.data -= 5.5
         observed = overlap.copy()
         observed.data.fill(1.)
-        n = np.asarray(observed.sum(axis=1)).ravel()
+        n = np.diff(overlap.indptr)
         denom = np.sqrt(np.asarray(overlap.power(2).sum(axis=1)).ravel() * (observed @ (taste ** 2)))
         cosine = np.divide(overlap @ taste, denom, out=np.zeros_like(denom), where=denom > 0)
         weights = np.where(n >= 2, cosine * n / (n + 6.), 0.)
@@ -133,7 +138,15 @@ class CatalogIndex:
         neighbours = neighbours[np.argsort(weights[neighbours])[-40:]]
         if not len(neighbours):
             return None, None
-        votes = matrix[neighbours].copy()
+        if live is None:
+            votes = self.training[neighbours]
+        else:
+            training_users = self.training.shape[0]
+            offline = neighbours < training_users
+            # Restore neighbour order so each vote row keeps its original weight.
+            row_order = np.r_[np.flatnonzero(offline), np.flatnonzero(~offline)]
+            votes = vstack([self.training[neighbours[offline]], live[neighbours[~offline] - training_users]],
+                           format="csr")[np.argsort(row_order)]
         indicators = votes.copy()
         indicators.data.fill(1.)
         mass = indicators.T @ weights[neighbours]
@@ -159,23 +172,28 @@ class CatalogIndex:
         anchors = np.array([self.positions[movie_id] for movie_id in known])
         scores = np.array(list(known.values()), dtype=float)
         strength = np.abs(scores - 5.5) / 4.5
-        observed = self.training[:, anchors].toarray()
-        matches = np.maximum(0., 1 - np.abs(observed - scores) / 3.)
-        matches *= (observed != 0) * strength
+        matches = self.training_columns[:, anchors]
+        votes_per_anchor = np.diff(matches.indptr)
+        observed = matches.data
+        matches.data = np.maximum(0., 1 - np.abs(observed - np.repeat(scores, votes_per_anchor)) / 3.)
+        matches.data *= (observed != 0) * np.repeat(strength, votes_per_anchor)
         counts = self.approval_totals
         viewers = matches.shape[0]
         if excluded_row is not None:
-            matches[excluded_row, :] = 0.
             counts = counts - self.approvals.getrow(excluded_row).toarray().ravel()
+            excluded_viewer = excluded_row if excluded_row >= 0 else viewers + excluded_row
+            matches.data[matches.indices == excluded_viewer] = 0.
             viewers -= 1
-        support = matches.sum(axis=0)
+        matches.eliminate_zeros()
+        support = np.asarray(matches.sum(axis=0)).ravel()
         usable = (support >= 2.) & (strength >= 1 / 3)
         if not usable.any():
             return None, None
         anchors, matches = anchors[usable], matches[:, usable]
         weights, support = strength[usable], support[usable]
         prior = (counts + .5) / (viewers + 1.)
-        approvals = self.approvals.T @ matches
+        # Each column visits only viewers with a positive match for that anchor.
+        approvals = (self.approvals.T @ matches).toarray()
         conditional = (approvals + 16 * prior[:, None]) / (support + 16)
         # Discount films many people already know, while shrinking small cohorts
         # back toward the approval frequency in the full training set.
@@ -331,14 +349,47 @@ def clear_cache():
 
 
 def get_index():
+    import logging
+    from pathlib import Path
+
     from flask import current_app
     from cineai.models import Movie, db
+    from cineai.movielens_pack import load_index_data
+    from cineai.paths import movielens_pack_path
+
     with INDEX_LOCK:
         if "cineai_index" not in current_app.extensions:
             columns = [getattr(Movie, field) for field in META_FIELDS]
             movies = db.session.query(*columns).order_by(Movie.id).all()
-            current_app.extensions["cineai_index"] = CatalogIndex(movies, read_ratings()) if movies else None
+            index = None
+            if movies:
+                matrix, factors = None, None
+                pack = movielens_pack_path(Path(current_app.instance_path))
+                if pack.is_file():
+                    positions = {movie.id: i for i, movie in enumerate(movies)}
+                    try:
+                        matrix, factors = load_index_data(pack, positions)
+                        if not matrix.nnz:
+                            raise ValueError("MovieLens pack has no ratings for this catalogue")
+                    except (OSError, ValueError):
+                        logging.exception("Could not load the local MovieLens 32M pack")
+                        matrix = None
+                if matrix is None:
+                    index = CatalogIndex(movies, read_ratings())
+                else:
+                    index = CatalogIndex(movies, None, training_matrix=matrix, latent_vectors=factors)
+                index.audience_source = "MovieLens 32M" if matrix is not None else "MovieLens latest-small"
+                index.audience_pack = pack if matrix is not None else None
+                index.audience_svd_dimensions = int(factors.shape[1]) if matrix is not None and factors is not None else 0
+            current_app.extensions["cineai_index"] = index
         return current_app.extensions["cineai_index"]
+
+
+def audience():
+    index = get_index()
+    if index is None:
+        return {"source": "", "viewers": 0, "ratings": 0}
+    return {"source": index.audience_source, "viewers": index.training.shape[0], "ratings": index.training.nnz}
 
 
 def movie_lookup(ids):

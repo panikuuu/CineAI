@@ -25,7 +25,7 @@ def application(storage):
     return app
 
 
-def prepare(storage, progress):
+def prepare(storage, progress, *, warm_index=True):
     from dotenv import load_dotenv
 
     config_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else ROOT
@@ -42,7 +42,8 @@ def prepare(storage, progress):
         from cineai.recommender import get_index
         from cineai.routes import Service
 
-        get_index()
+        if warm_index:
+            get_index()
         service = Service(storage)
         progress("Индексируем поиск", .88)
         service._search_rows()

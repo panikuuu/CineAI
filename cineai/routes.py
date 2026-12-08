@@ -538,7 +538,7 @@ class Service:
         def movies(ids):
             return Movie.query.filter(Movie.id.in_(ids)).order_by(Movie.title).all()
         return dict(history=history, watchlist=movies(self.watch_ids), favorites=movies(self.favorite_ids),
-                    seen=movies(self.seen_ids),
+                    seen=movies(self.seen_ids), recommendation_audience=recommender.audience(),
                     stats=dict(count=len(rows), average=round(sum(r.value for r in rows)/len(rows),1) if rows else 0,
                                personal_average=round(sum(r.personal_score for r in rows) / len(rows), 1) if rows else 0,
                                genres=[g for g, _ in genres.most_common(3) if g]))

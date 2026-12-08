@@ -9,7 +9,10 @@ from threadpoolctl import threadpool_limits
 class LatentTaste:
     """Project a profile onto a small subspace shared by highly rated films."""
 
-    def __init__(self, approvals, counts):
+    def __init__(self, approvals, counts, *, vectors=None):
+        if vectors is not None:
+            self.vectors = vectors
+            return
         dimensions = min(16, *approvals.shape)
         self.vectors = np.zeros((approvals.shape[1], 0), dtype=np.float32)
         if dimensions >= 2 and approvals.nnz:
