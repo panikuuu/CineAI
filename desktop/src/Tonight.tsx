@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, SlidersHorizontal } from "lucide-react";
-import { api, type Movie } from "./client";
+import { api, type EveningRequest, type EveningResponse, type Movie } from "./client";
 import { duration, Poster } from "./components";
 import { moodOptions, type Mood } from "./film-moods";
 import type { OpenMovie } from "./movie-actions";
@@ -18,9 +18,14 @@ export default function Tonight({
   const [mood, setMood] = useState<Mood | "">("");
   const [minutes, setMinutes] = useState(120);
   const [phrase, setPhrase] = useState("");
-  const [request, setRequest] = useState("");
-  const [textResult, setTextResult] = useState<{ request: string; films: Selection; interpreted: string; failure?: string }>();
-  const [attempt, retry] = useState(0);
+  const [request, setRequest] = useState<EveningRequest>();
+  const [textResult, setTextResult] = useState<{
+    request: EveningRequest;
+    version: number;
+    data?: EveningResponse;
+    failure?: string;
+  }>();
+  const [attempt, retryPreset] = useState(0);
   const [result, setResult] = useState<{
     key: string;
     films: Selection;
@@ -28,8 +33,10 @@ export default function Tonight({
   const [error, setError] = useState<{ key: string; message: string }>();
   const memo = useRef({ version, choices: new Map<string, Selection>() });
   const key = `${version}/${mood}/${minutes}`;
+  const usesPresets = request === undefined;
 
   useEffect(() => {
+    if (!usesPresets) return;
     let active = true;
     setError(undefined);
     if (memo.current.version !== version)
@@ -57,24 +64,29 @@ export default function Tonight({
     return () => {
       active = false;
     };
-  }, [key, mood, minutes, version, attempt]);
+  }, [key, mood, minutes, version, attempt, usesPresets]);
 
   useEffect(() => {
     if (!request) return;
     let live = true;
-    api("evening_query", { query: request }).then((data) => {
-      if (live) setTextResult({ request, ...data });
+    api("evening_query", request).then((data) => {
+      if (live) setTextResult({ request, version, data });
     }, (failure: unknown) => {
-      if (live) setTextResult({ request, films: [], interpreted: "", failure: failure instanceof Error ? failure.message : String(failure) });
+      if (live) setTextResult({ request, version, failure: failure instanceof Error ? failure.message : String(failure) });
     });
     return () => { live = false; };
-  }, [request, version, attempt]);
+  }, [request, version]);
 
-  const text = request && textResult?.request === request ? textResult : undefined;
-  const failure = request ? text?.failure : error?.key === key ? error.message : "";
+  const text = textResult?.request === request && textResult?.version === version ? textResult : undefined;
+  const data = text?.data;
+  const failure = request ? text?.failure : error?.key === key ? error.message : undefined;
   const busy = request ? !text : result?.key !== key && !failure;
-  const films = text?.films ?? result?.films ?? [];
+  const films = (request ? data?.films : result?.key === key && result.films) || [];
   const list = films.map(([movie]) => movie);
+  function retry() {
+    if (request) setRequest({ ...request });
+    else retryPreset((value) => value + 1);
+  }
   return (
     <section className="tonight" aria-labelledby="tonight-title">
       <header className="tonight-header">
@@ -85,23 +97,21 @@ export default function Tonight({
       </header>
       <form className="tonight-prompt" onSubmit={(event) => {
         event.preventDefault();
-        if (phrase.trim().length < 2) return;
-        setTextResult(undefined);
-        if (request === phrase.trim()) retry((n) => n + 1);
-        else setRequest(phrase.trim());
+        const query = phrase.trim();
+        if (query.length >= 2) setRequest({ query });
       }}>
-        <input aria-label="Какой фильм ищете" placeholder="Например, лёгкий детектив" value={phrase}
+        <input aria-label="Какой фильм ищете" placeholder="Например, лёгкая комедия до 90 минут" value={phrase}
           maxLength={160} onChange={(event) => setPhrase(event.target.value)} />
         <button type="submit" className="button" disabled={phrase.trim().length < 2}>Подобрать</button>
       </form>
-      {text?.interpreted && <p className="tonight-interpreted" aria-live="polite">{text.interpreted}</p>}
+      {data?.interpreted && <p className="tonight-interpreted" aria-live="polite">{data.interpreted}</p>}
       <div className="tonight-controls">
         <div className="chips" role="group" aria-label="Настроение на вечер">
           {(["", ...moodOptions] as const).map((option) => (
             <button
               key={option}
               aria-pressed={!request && option === mood}
-              onClick={() => { setRequest(""); setMood(option); }}
+              onClick={() => { setRequest(undefined); setMood(option); }}
             >
               {option || "Любое настроение"}
             </button>
@@ -112,7 +122,7 @@ export default function Tonight({
             <button
               key={limit}
               aria-pressed={!request && limit === minutes}
-              onClick={() => { setRequest(""); setMinutes(limit); }}
+              onClick={() => { setRequest(undefined); setMinutes(limit); }}
             >
               {limit} мин
             </button>
@@ -120,13 +130,32 @@ export default function Tonight({
         </div>
       </div>
       <div className="tonight-results" aria-busy={busy} data-busy={busy}>
-        {failure ? (
-          <div className="tonight-status"><p>{failure}</p><button type="button" className="subtle" onClick={() => retry((n) => n + 1)}>Повторить</button></div>
+        {busy ? (
+          <div className="tonight-loading" role="status">Готовим подборку…</div>
+        ) : failure ? (
+          <div className="tonight-status"><p role="alert">{failure}</p><button type="button" className="subtle" onClick={retry}>Повторить</button></div>
+        ) : data?.status === "clarification" && request ? (
+          <div className="tonight-status" role="group" aria-labelledby="tonight-question">
+            <p id="tonight-question" role="status">{data.clarification.question}</p>
+            <div className="chips tonight-answers">
+              {data.clarification.options.map(({ label, value }) => (
+                <button key={value} type="button" onClick={() => {
+                  setPhrase(request.query);
+                  setRequest({ query: request.query, answer: value });
+                }}>{label}</button>
+              ))}
+            </div>
+          </div>
+        ) : data?.status === "no_matches" ? (
+          <div className="tonight-status" role="status">
+            <p>Подходящих фильмов по этим условиям нет.</p>
+            <p>{data.suggestion}</p>
+          </div>
         ) : films.length ? (
-          <ol className="tonight-layout" key={text?.request ?? result?.key}>
+          <ol className="tonight-layout" key={request ? `${request.query}/${request.answer ?? ""}` : key}>
             {films.map(([movie, reason], index) => (
               <li key={movie.id}>
-                <button type="button" className="tonight-row" data-lead={index === 0} disabled={busy}
+                <button type="button" className="tonight-row" data-lead={index === 0}
                   data-movie-open={movie.id} onClick={() => open(movie, list)} title={reason}>
                   <Poster movie={movie} eager={index === 0} />
                   <span><strong>{movie.title}</strong><small>{duration(movie.runtime)}</small></span>
@@ -135,12 +164,8 @@ export default function Tonight({
               </li>
             ))}
           </ol>
-        ) : busy ? (
-          <div className="tonight-loading" role="status">
-            Готовим подборку…
-          </div>
         ) : (
-          <div className="tonight-status">{request ? "Попробуйте уточнить запрос." : "Подходящих фильмов нет. Увеличьте время или смените настроение."}</div>
+          <div className="tonight-status" role="status">Подходящих фильмов нет. Увеличьте время или смените настроение.</div>
         )}
       </div>
     </section>

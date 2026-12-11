@@ -5,23 +5,18 @@
   background: #22201e;
 }
 .spotlight-image,
-.spotlight-previous,
 .spotlight-shade {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.spotlight-image,
-.spotlight-previous {
+.spotlight-image {
   object-fit: cover;
   object-position: center 42%;
   pointer-events: none;
-}
-.spotlight-image {
   animation: spotlight-reveal .5s cubic-bezier(.22, .65, .27, 1) both;
 }
-.spotlight-previous.leaving { animation: spotlight-reveal .5s ease both reverse; }
 .spotlight-poster { position: absolute; right: 12%; top: 11%; height: 78%; aspect-ratio: 2 / 3; }
 .spotlight-poster > .poster { width: 100%; height: 100%; box-shadow: 0 12px 32px #0006; }
 .spotlight-shade {
@@ -35,7 +30,6 @@
   padding: 30px clamp(20px, 3vw, 44px) 34px;
   max-width: min(64%, 710px);
 }
-.spotlight-description { animation: spotlight-reveal .5s ease both; }
 .spotlight h2 {
   font-size: clamp(31px, 4.3vw, 61px);
   letter-spacing: -0.045em;
@@ -147,9 +141,7 @@
   .spotlight .spotlight-synopsis { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spotlight-image,
-  .spotlight-previous.leaving,
-  .spotlight-description {
+  .spotlight-image {
     animation: none;
   }
   .spotlight-progress[data-paused="true"] {

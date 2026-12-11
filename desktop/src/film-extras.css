@@ -111,8 +111,27 @@
   color: var(--accent);
   white-space: nowrap;
 }
-.review-external a,
-.review-links a {
+.review-external a {
   color: var(--accent);
   font-size: 12px;
+}
+.review-tmdb {
+  margin-top: 8px;
+}
+.review-tmdb > [role="status"]:not(:empty),
+.review-tmdb > p,
+.review-tmdb-actions {
+  margin-top: 8px;
+}
+.review-tmdb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.review-tmdb .review-entry summary {
+  overflow-wrap: anywhere;
+}
+.review-tmdb .review-entry summary b {
+  margin-left: 9px;
 }

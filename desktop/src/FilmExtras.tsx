@@ -7,6 +7,7 @@ import {
   type UserState,
 } from "./client";
 import { RatingFields } from "./RatingFields";
+import { TMDBReviews } from "./TMDBReviews";
 import { isCompleteRating, personalScore, type RatingDraft } from "./ratings";
 import "./film-extras.css";
 
@@ -232,12 +233,10 @@ export function ReviewPanel({
           )}
         </div>
       )}
-      {data && !data.external.length && !data.russian_excerpts.length && (
-        <div className="review-links">
-          {!local.length && <p className="muted">Для этого фильма пока нет отзывов в Mise.</p>}
-          <a href={data.tmdb_url} target="_blank" rel="noreferrer">Проверить отзывы на TMDB</a>
-        </div>
+      {data && !data.external.length && !data.russian_excerpts.length && !local.length && (
+        <p className="muted">Для этого фильма пока нет отзывов в Mise.</p>
       )}
+      <TMDBReviews key={movie.id} movieId={movie.id} />
     </section>
   );
 }

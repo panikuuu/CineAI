@@ -10,7 +10,7 @@ from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
-from sqlalchemy import text
+from sqlalchemy import case, func, text
 from sqlalchemy.dialects.sqlite import insert
 
 from cineai.models import Movie, db
@@ -20,6 +20,35 @@ IMAGE_BASE = "https://image.tmdb.org/t/p/"
 
 
 BUNDLED_CATALOGS = ("catalog.json.gz", "russian-catalog.json.gz", "popular-catalog.json.gz")
+BUNDLED_RUSSIAN_OVERVIEWS = "russian-overviews.json.gz"
+
+
+def install_russian_overviews():
+    path = DATA / BUNDLED_RUSSIAN_OVERVIEWS
+    if not path.is_file():
+        return
+    compressed = path.read_bytes()
+    key = {"name": BUNDLED_RUSSIAN_OVERVIEWS, "digest": hashlib.sha256(compressed).hexdigest()}
+    if db.session.execute(
+        text("SELECT 1 FROM cineai_catalog_seed WHERE name=:name AND digest=:digest"), key
+    ).scalar():
+        return
+
+    translations = {row["id"]: row for row in json.loads(gzip.decompress(compressed))}
+    updates = []
+    for movie_id, original in db.session.query(Movie.id, Movie.overview):
+        entry = translations.get(movie_id)
+        if original and entry and hashlib.sha256(original.encode("utf-8")).hexdigest() == entry["source_sha256"]:
+            updates.append({"movie_id": movie_id, "original": original, "translated": entry["overview"]})
+    if updates:
+        db.session.execute(text(
+            "UPDATE movie SET overview=:translated WHERE id=:movie_id AND overview=:original"
+        ), updates)
+    db.session.execute(text(
+        "INSERT INTO cineai_catalog_seed (name, digest) VALUES (:name, :digest) "
+        "ON CONFLICT(name) DO UPDATE SET digest=excluded.digest"
+    ), key)
+    db.session.expire_all()
 
 
 def seed_catalog():
@@ -44,6 +73,7 @@ def seed_catalog():
             "INSERT INTO cineai_catalog_seed (name, digest) VALUES (:name, :digest) "
             "ON CONFLICT(name) DO UPDATE SET digest=excluded.digest"
         ), key)
+    install_russian_overviews()
     db.session.commit()
 
 
@@ -93,6 +123,8 @@ def refresh_tmdb(pages=1):
             if rows:
                 stmt = insert(Movie.__table__)
                 update = {key: stmt.excluded[key] for key in rows[0] if key != "id"}
+                update["overview"] = case((func.trim(Movie.overview) != "", Movie.overview),
+                                          else_=stmt.excluded.overview)
                 db.session.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=update), rows)
                 db.session.commit()
             if page >= listing["total_pages"]:

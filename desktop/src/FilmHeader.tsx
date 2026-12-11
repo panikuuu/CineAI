@@ -15,10 +15,13 @@ export default function FilmHeader({ movie, media, children, actions, onTrailer 
 }) {
   const [playing, setPlaying] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [loadedBackdrop, setLoadedBackdrop] = useState<string>();
   const player = useRef<HTMLElement>(null);
   const play = useRef<HTMLButtonElement>(null);
   const options = [artwork(movie, "backdrop"), media?.backdrop, movie.backdrop_url, trailerStillUrl(media)];
   const backdrop = options.find((url) => url && !errors.includes(url));
+  const showScene = Boolean(backdrop && backdrop === loadedBackdrop);
+  const rejectBackdrop = (url: string) => setErrors((list) => [...list, url]);
 
   useEffect(() => {
     if (!playing) return;
@@ -28,12 +31,21 @@ export default function FilmHeader({ movie, media, children, actions, onTrailer 
 
   return (
     <>
-      <header className={`film-cover${backdrop ? "" : " film-cover-no-scene"}`}>
+      <header className={`film-cover${showScene ? "" : " film-cover-no-scene"}`}>
         {backdrop && (
-          <img key={backdrop} className="film-cover-scene" src={backdrop} alt="" decoding="async" onError={() => setErrors((list) => [...list, backdrop])} />
+          <img key={backdrop} className="film-cover-scene" src={backdrop} alt="" decoding="async" hidden={!showScene}
+            onLoad={(event) => {
+              const image = event.currentTarget;
+              void image.decode().then(() => {
+                if (image.isConnected) setLoadedBackdrop(backdrop);
+              }, () => {
+                if (image.isConnected) rejectBackdrop(backdrop);
+              });
+            }}
+            onError={() => rejectBackdrop(backdrop)} />
         )}
         <div className="film-intro">
-          {!backdrop && <Poster movie={movie} eager />}
+          {!showScene && <Poster movie={movie} eager />}
           <div className="film-cover-copy">
             {children}
             <div className="actions film-cover-actions">

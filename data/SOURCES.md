@@ -9,6 +9,17 @@
 * Расширенный источник, включённый в установщик для исследовательского использования — [MovieLens 32M](https://grouplens.org/datasets/movielens/32m/). Импорт сопоставляет фильмы по TMDB ID и приводит оценки к шкале 1–10. В результате остаются позиции анонимных профилей, оценки и идентификаторы фильмов. На локальную матрицу распространяются [условия MovieLens 32M](https://files.grouplens.org/datasets/movielens/ml-32m-README.html).
 * F. Maxwell Harper and Joseph A. Konstan. 2015. The MovieLens Datasets: History and Context. ACM Transactions on Interactive Intelligent Systems 5, 4, 19, 1–19. [DOI](https://doi.org/10.1145/2827872)
 
+## Русские описания
+
+Поставляемый каталог содержит 7 423 русских синопсиса. 6 101 существующий текст сохранён, 3 адаптированы из указанных русскоязычных источников, 1 319 переведены с исходного английского. Сопоставление выполняется по TMDB ID и контрольной сумме текста. Приложение читает описания из локального каталога.
+
+- Источники трёх адаптаций и условия указаны в [реестре атрибуции](russian-overviews-sources.json). Числа и случаи без исходного текста учтены в [отчёте покрытия](russian-overviews-report.json).
+- Перевод подготовлен офлайн моделью [Helsinki-NLP OPUS-MT en-ru](https://huggingface.co/Helsinki-NLP/opus-mt-en-ru) в [формате CTranslate2](https://huggingface.co/Unbakedcookie/live-translator-models) по CC BY 4.0. Установщик включает готовые тексты. Весовой файл модели перевода используется при подготовке данных.
+
+## Отзывы TMDB
+
+Отзывы в этом разделе запрашиваются через [официальный API TMDB](https://developer.themoviedb.org/reference/movie-reviews) по идентификатору фильма по запросу зрителя. This product uses the TMDB API but is not endorsed or certified by TMDB.
+
 ## Русскоязычное расширение
 
 Дополнительные фильмы отобраны из [TMDB–IMDb Movies Dataset](https://huggingface.co/datasets/HenryWaltson/TMDB-IMDB-Movies-Dataset) по исходному языку `ru`, статусу `Released`, длительности от 35 минут и минимуму 20 зрительских голосов. Импорт исключает материалы для взрослых, записи без синопсиса, жанров или постера и дубликаты из базового каталога. Названия берутся из оригинальных записей, синопсисы сохраняются на языке источника. Ссылки на постеры и кадры ведут на CDN MetaHub по IMDb ID или на CDN TMDB, если IMDb ID отсутствует.

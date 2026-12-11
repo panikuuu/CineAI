@@ -51,6 +51,12 @@ export type Catalog = {
   pages: number;
   total: number;
 };
+export type EveningRequest = { query: string; answer?: string };
+export type EveningResponse = { films: [Movie, string][]; interpreted: string } & (
+  | { status: "results" }
+  | { status: "clarification"; clarification: { question: string; options: { label: string; value: string }[] } }
+  | { status: "no_matches"; suggestion: string }
+);
 export type Franchise = { title: string; films: Movie[]; story_order: number[] };
 export type Detail = { movie: Movie; similar_movies: Movie[]; franchise: Franchise | null; next_to_watch: SeriesEntry[] };
 export type Recommendations = {
@@ -70,6 +76,14 @@ export type FilmReviews = {
   russian_excerpts: { id: string; text: string; rating: number | null }[];
   tmdb_url: string;
 };
+export type TMDBReviewFeed =
+  | {
+      status: "ready";
+      language: "ru-RU" | "en-US";
+      total: number;
+      reviews: { id: string; author: string; text: string; rating: number | null; url: string | null }[];
+    }
+  | { status: "empty" | "missing_key" | "auth_error" | "not_found" | "network_error" | "unavailable" };
 type LocalReview = {
   author: string;
   text: string;
@@ -153,8 +167,9 @@ type Rpc = {
   toggle_watch: [Selection, UserState];
   toggle_favorite: [Selection, UserState];
   tonight: [{ mood: string; minutes: number }, [Movie, string][]];
-  evening_query: [{ query: string }, { films: [Movie, string][]; interpreted: string }];
+  evening_query: [EveningRequest, EveningResponse];
   film_reviews: [Selection, FilmReviews];
+  tmdb_reviews: [Selection, TMDBReviewFeed];
   save_review: [
     Selection & { body: string; criteria?: RatingCriteria; spoiler: boolean },
     { reviews: FilmReviews; user: UserState },

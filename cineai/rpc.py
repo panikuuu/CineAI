@@ -55,15 +55,17 @@ def dispatch(service, method, params):
     if method == "record_interest":
         return service.record_interest(**params)
     if method == "evening_query":
-        from cineai.evening_query import choose
+        from cineai.evening_query import search
         from cineai.routes import russian_catalogue_ids
-        films, interpreted = choose(service, params["query"], russian_catalogue_ids())
-        return {"films": films, "interpreted": interpreted}
+        return search(service, russian_ids=russian_catalogue_ids(), **params)
     if method in {"film_reviews", "save_review", "delete_review"}:
         from cineai.reviews import delete_review, film_reviews, save_review
         handlers = {"film_reviews": film_reviews, "save_review": save_review, "delete_review": delete_review}
         result = handlers[method](service, **params)
         return result if method == "film_reviews" else {"reviews": result, "user": user_state(service)}
+    if method == "tmdb_reviews":
+        from cineai.tmdb_reviews import tmdb_reviews
+        return tmdb_reviews(**params)
     if method == "compare_fit":
         from cineai.compare_fit import compare_fit
         return compare_fit(service, **params)

@@ -73,6 +73,8 @@ jobs:
           try {
             python packaging/windows/verify_release_model.py $env:CINEAI_RPC_BIN build/release-model/manifest.json
             if ($LASTEXITCODE -ne 0) { throw "Installed recommendation model verification failed" }
+            python packaging/windows/verify_release_catalog.py $env:CINEAI_RPC_BIN data/russian-overviews-report.json
+            if ($LASTEXITCODE -ne 0) { throw "Installed catalog verification failed" }
             python -m unittest discover -s tests -p test_rpc.py -v
             if ($LASTEXITCODE -ne 0) { throw "Installed worker smoke test failed" }
           } finally {

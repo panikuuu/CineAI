@@ -10,7 +10,7 @@ from sqlalchemy import text
 from cineai.main import application
 from cineai.models import Mark, Movie, Rating, User, db
 from cineai.routes import Service
-from cineai.seed import BUNDLED_CATALOGS, DATA, seed_catalog
+from cineai.seed import BUNDLED_CATALOGS, BUNDLED_RUSSIAN_OVERVIEWS, DATA, seed_catalog
 from data.import_popular import verified_hits
 
 
@@ -63,7 +63,7 @@ class RussianCatalogTests(unittest.TestCase):
                     self.assertTrue(movie.poster_url and movie.backdrop_url)
                     self.assertGreater(movie.votes, 1000)
                 self.assertTrue(verified_hits().keys() <= catalog_ids)
-                markers = db.session.execute(text("SELECT COUNT(*) FROM cineai_catalog_seed")).scalar()
-                self.assertEqual(markers, len(BUNDLED_CATALOGS))
+                markers = db.session.execute(text("SELECT name FROM cineai_catalog_seed")).scalars().all()
+                self.assertCountEqual(markers, (*BUNDLED_CATALOGS, BUNDLED_RUSSIAN_OVERVIEWS))
                 db.session.remove()
                 db.engine.dispose()
